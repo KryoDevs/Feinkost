@@ -191,6 +191,18 @@ if (existsSync(vercelPath)) {
       const h = v.headers.find(x => x.source === src);
       ok(!!h, `vercel.json: faltan cabeceras para ${src}`);
     }
+    // Los módulos de server/ y los fuentes api/*.js se suben al despliegue
+    // (los importan las funciones), pero no deben servirse como estáticos.
+    // Con `routes` Vercel ignora el bloque `headers` (adiós CSP) y `rewrites`
+    // se aplican después del filesystem, así que se bloquean con `redirects`
+    // a 404, que sí se evalúan antes que los archivos.
+    ok(!("routes" in v), "vercel.json: no usar `routes` (anula el bloque headers/CSP)");
+    const block = Array.isArray(v.redirects) ? v.redirects : [];
+    for (const src of ["/server/:path*", "/api/:file(.*\\.js)"]) {
+      const r = block.find(x => x.source === src);
+      ok(!!r, `vercel.json: falta el bloqueo 404 para ${src}`);
+      if (r) ok(r.statusCode === 404 || r.status === 404, `vercel.json: ${src} debe responder 404`);
+    }
   } catch (e) {
     problems.push(`vercel.json: JSON inválido (${e.message})`);
   }

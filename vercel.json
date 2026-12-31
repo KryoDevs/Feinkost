@@ -175,5 +175,17 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/server/:path*",
+      "destination": "/404",
+      "statusCode": 404
+    },
+    {
+      "source": "/api/:file(.*\\.js)",
+      "destination": "/404",
+      "statusCode": 404
+    }
   ]
 }

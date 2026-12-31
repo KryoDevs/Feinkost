@@ -1176,6 +1176,32 @@ test(".vercelignore: no sube tests, scripts, workflows ni .env; sí package.json
   assert.equal(rules.includes("package.json"), false, "package.json debe subirse para conservar type=module en Vercel");
 });
 
+test("vercel.json: server/ y api/*.js no se sirven como estáticos (redirects 404, sin routes)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const v = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  // `routes` haría que Vercel ignore el bloque `headers` (se perdería la CSP).
+  assert.equal("routes" in v, false, "vercel.json no debe usar routes");
+  // `rewrites` corren después del filesystem: no pueden tapar un archivo real.
+  const rules = v.redirects || [];
+  for (const source of ["/server/:path*", "/api/:file(.*\\.js)"]) {
+    const r = rules.find(x => x.source === source);
+    assert.ok(r, `falta la regla 404 para ${source}`);
+    assert.equal(r.statusCode, 404, `${source} debe responder 404`);
+  }
+  // Las funciones reales de la API no quedan bloqueadas
+  for (const real of ["/api/health", "/api/menu", "/api/orders", "/api/admin/orders"]) {
+    assert.equal(rules.some(r => new RegExp(`^${real.replace("/", "\\/")}$`).test(r.source)), false,
+      `${real} no debe estar bloqueada`);
+  }
+});
+
+test("serve.mjs bloquea server/ y api/*.js como en producción (paridad)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");
+  assert.match(src, /\^\(tests\|scripts\|\\\.github\|node_modules\|server\)/, "isPrivate incluye server/");
+  assert.match(src, /\^api\\\/\.\*\\\.js\$/, "isPrivate bloquea api/*.js");
+});
+
 test("serve.mjs: URI malformada responde 400 y no tumba el proceso; rutas privadas 404", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");
