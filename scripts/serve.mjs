@@ -24,6 +24,8 @@ const MIME = {
   ".jpg": "image/jpeg",
   ".ico": "image/x-icon",
   ".json": "application/json",
+  ".xml": "application/xml; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
 };
 
 createServer(async (req, res) => {
@@ -38,7 +40,8 @@ createServer(async (req, res) => {
   try {
     const data = await readFile(file);
     const ext = extname(file);
-    const cache = ext === ".html" ? "no-cache" : "public, max-age=300";
+    const noCache = ext === ".html" || file.endsWith("sw.js") || file.endsWith("webmanifest");
+    const cache = noCache ? "no-cache" : "public, max-age=300";
     res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": cache });
     res.end(data);
   } catch {

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://feinkost.vercel.app/sitemap.xml
