@@ -1,6 +1,6 @@
 /* Cliente de la API de pedidos (navegador). Sin dependencias.
  *
- * - createOrder(): POST /api/orders con {items, name, notes, clientToken}
+ * - createOrder(): POST /api/orders con {items, name, notes, pickupTime, clientToken}
  *   El servidor valida y recalcula precios; responde {id, shortCode, total}.
  * - getOrder(id): GET /api/order?id=  → estado actual (pending/preparing/...).
  *
@@ -42,7 +42,8 @@ async function request(path, opts = {}, timeoutMs = 8000) {
 
 /**
  * Crea el pedido en el servidor.
- * @param {{items:Array<{key:string,qty:number}>, name?:string, notes?:string, clientToken?:string}} payload
+ * @param {{items:Array<{key:string,qty:number}>, name?:string, notes?:string, pickupTime?:string, clientToken?:string}} payload
+ *   pickupTime: "HH:MM" (24 h) o undefined = lo antes posible.
  */
 export async function createOrder(payload) {
   const r = await request("/api/orders", {

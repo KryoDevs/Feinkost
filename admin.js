@@ -111,6 +111,7 @@ function renderOrders(orders) {
       <div class="admin-order-foot">
         <span class="admin-order-total">Total <b>${fmt(o.total)}</b></span>
         <span class="admin-order-name">${o.name ? "A nombre de " + esc(o.name) : "Sin nombre"}</span>
+        ${o.pickupTime ? `<span class="admin-order-pickup">Retiro ${esc(o.pickupTime)}</span>` : ""}
         ${o.notes ? `<span class="admin-order-notes">Notas: ${esc(o.notes)}</span>` : ""}
       </div>
       <div class="admin-acts">${actions || `<span class="admin-done">Pedido cerrado</span>`}</div>

@@ -74,13 +74,13 @@ export async function fetch(request) {
   if (order.clientToken) {
     try {
       const existing = await pgGet(
-        `orders?select=id,short_code,status,total,created_at&client_token=eq.${encodeURIComponent(order.clientToken)}&limit=1`
+        `orders?select=id,short_code,status,total,created_at,pickup_time&client_token=eq.${encodeURIComponent(order.clientToken)}&limit=1`
       );
       if (existing && existing.length) {
         const o = existing[0];
         return jsonResponse(200, {
           ok: true, id: o.id, shortCode: o.short_code, status: o.status,
-          total: o.total, createdAt: o.created_at, idempotent: true,
+          total: o.total, createdAt: o.created_at, pickupTime: o.pickup_time || null, idempotent: true,
         });
       }
     } catch { /* sigue con la creación */ }
@@ -95,6 +95,7 @@ export async function fetch(request) {
       p_pickup_note: (body && typeof body.pickupNote === "string" ? body.pickupNote.slice(0, 120) : null),
       p_payment_method: (body && typeof body.paymentMethod === "string" ? body.paymentMethod.slice(0, 80) : null),
       p_client_token: order.clientToken,
+      p_pickup_time: order.pickupTime,
     });
     if (!created || !created.id) throw new Error("create_order sin respuesta");
     return jsonResponse(201, {
@@ -104,6 +105,7 @@ export async function fetch(request) {
       status: "pending",
       total: created.total,
       createdAt: created.created_at,
+      pickupTime: order.pickupTime,
       lines: order.lines.length,
     });
   } catch {

@@ -91,11 +91,12 @@ export function memRpc(fn, body = {}) {
         pickup_note: body.p_pickup_note || null,
         payment_method: body.p_payment_method || null,
         client_token: body.p_client_token || null,
+        pickup_time: body.p_pickup_time || null,
         source: "web", created_at: now, updated_at: now,
       };
       mem.orders.push(order);
       mem.counters.set("orders_created", (mem.counters.get("orders_created") || 0) + 1);
-      return { id, created_at: now, short_code: order.short_code, total: order.total };
+      return { id, created_at: now, short_code: order.short_code, total: order.total, pickup_time: order.pickup_time };
     }
     case "update_order_status": {
       const o = mem.orders.find(x => x.id === body.p_id);

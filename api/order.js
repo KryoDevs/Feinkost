@@ -18,7 +18,7 @@ export async function fetch(request) {
 
   try {
     const rows = await pgGet(
-      `orders?select=id,short_code,status,total,currency,items,created_at,updated_at&id=eq.${id}&limit=1`
+      `orders?select=id,short_code,status,total,currency,items,created_at,updated_at,pickup_time&id=eq.${id}&limit=1`
     );
     const o = rows && rows[0];
     if (!o) return jsonResponse(404, { error: "not_found", message: "No encontramos ese pedido." });
@@ -31,6 +31,7 @@ export async function fetch(request) {
       currency: o.currency,
       createdAt: o.created_at,
       updatedAt: o.updated_at,
+      pickupTime: o.pickup_time || null,
       lines: Array.isArray(o.items) ? o.items.map(l => ({ label: l.label, qty: l.qty, subtotal: l.subtotal })) : [],
     });
   } catch {

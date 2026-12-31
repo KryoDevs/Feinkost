@@ -147,3 +147,36 @@ test("todos los ítems de ALL se pueden validar contra el catálogo (smoke de co
     assert.equal(r.order.total, it.p + (it.variants?.[0]?.p || 0));
   }
 });
+
+/* ===== Hora de retiro del pedido (pickupTime) ===== */
+import { normalizePickupTime } from "../server/validate.js";
+
+test("normalizePickupTime: HH:MM válida, 'asap'/vacío → null, basura → null", () => {
+  assert.equal(normalizePickupTime("20:30"), "20:30");
+  assert.equal(normalizePickupTime("00:00"), "00:00");
+  assert.equal(normalizePickupTime("23:59"), "23:59");
+  assert.equal(normalizePickupTime(" 09:05 "), "09:05");
+  assert.equal(normalizePickupTime("asap"), null);
+  assert.equal(normalizePickupTime(""), null);
+  assert.equal(normalizePickupTime(null), null);
+  assert.equal(normalizePickupTime(undefined), null);
+  for (const bad of ["24:00", "9:05", "20:60", "20:3", "tarde", "20:30:00", 2030, "20h30"]) {
+    assert.equal(normalizePickupTime(bad), null, `${bad} debe ser inválida`);
+  }
+});
+
+test("validateOrder acepta pickupTime válido, lo normaliza y rechaza horas inválidas", () => {
+  const ok = validateOrder(body({ pickupTime: "20:30" }), CATS);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.order.pickupTime, "20:30");
+  // "asap" y vacío equivalen a "sin hora"
+  assert.equal(validateOrder(body({ pickupTime: "asap" }), CATS).order.pickupTime, null);
+  assert.equal(validateOrder(body({ pickupTime: "" }), CATS).order.pickupTime, null);
+  assert.equal(validateOrder(body(), CATS).order.pickupTime, null);
+  for (const bad of ["24:00", "9:05", "25:61", "a las 8", "20:30 hrs", 2030, "20:30:00"]) {
+    const r = validateOrder(body({ pickupTime: bad }), CATS);
+    assert.equal(r.ok, false, `${bad} debe rechazarse`);
+    assert.equal(r.error, "invalid_pickup_time");
+    assert.ok(r.message.length > 5);
+  }
+});

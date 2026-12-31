@@ -400,7 +400,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v3"/);
+  assert.match(sw, /const VERSION = "v4"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -658,4 +658,107 @@ test("buildOrderMessage usa SITE.greeting y el saludo por defecto es Hola Feinko
   assert.match(custom, /^Buenas! Quiero hacer este pedido/);
   const noGreet = buildOrderMessage({ r1: 1 }, "", "", { ...SITE, greeting: "" });
   assert.match(noGreet, /^Hola! Quiero hacer este pedido/);
+});
+
+/* ===== Ronda mapa + flujo de pedido: hora de retiro ===== */
+import { normalizePickupTime, pickupTimeLabel, PICKUP_TIME_RE } from "../app.js";
+
+test("normalizePickupTime y pickupTimeLabel del cliente coinciden con el servidor", () => {
+  assert.equal(PICKUP_TIME_RE.test("20:30"), true);
+  assert.equal(PICKUP_TIME_RE.test("24:00"), false);
+  assert.equal(normalizePickupTime("20:30"), "20:30");
+  assert.equal(normalizePickupTime("asap"), null);
+  assert.equal(normalizePickupTime(""), null);
+  assert.equal(normalizePickupTime("cualquier cosa"), null);
+  assert.equal(normalizePickupTime(null), null);
+  assert.equal(pickupTimeLabel("20:30"), "20:30 h");
+  assert.equal(pickupTimeLabel("asap"), null);
+  assert.equal(pickupTimeLabel(""), null);
+});
+
+test("buildOrderMessage agrega la hora de retiro solo cuando existe (sin romper el formato)", () => {
+  const withTime = buildOrderMessage({ r1: 1 }, "Ana", "", SITE, "20:30");
+  assert.match(withTime, /\nHora de retiro: 20:30\n/);
+  assert.match(withTime, /Total: \$4\.500/);
+  assert.match(withTime, /Nombre: Ana/);
+  // Sin hora (null, "", "asap" o basura) no aparece la línea
+  for (const none of [null, undefined, "", "asap", "25:99"]) {
+    const msg = buildOrderMessage({ r1: 1 }, "Ana", "", SITE, none);
+    assert.doesNotMatch(msg, /Hora de retiro/, `no debe aparecer con ${JSON.stringify(none)}`);
+  }
+  // La firma antigua de 4 argumentos sigue funcionando igual
+  const old = buildOrderMessage({ r1: 1 }, "Ana", "sin sal", SITE);
+  assert.doesNotMatch(old, /Hora de retiro/);
+  assert.match(old, /Notas: sin sal/);
+});
+
+test("index.html: mapa esquemático con calles reales, pin en la esquina y acciones fuera del SVG", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const art = html.slice(html.indexOf('<div class="map-art">'), html.indexOf('<section id="contacto"'));
+  // SVG esquemático (sin iframes ni tiles externos — CSP img-src 'self' data:)
+  assert.match(art, /<svg class="map-svg" viewBox="0 0 360 252" preserveAspectRatio="xMidYMid meet"/);
+  assert.doesNotMatch(art, /<iframe|tile\.|openstreetmap\.org\/export|maps\.google/);
+  // Nombres de calles para orientarse
+  for (const name of ["Av. Vicuña Mackenna", "Gabriela Mistral", "Manuel Bulnes", "Manuel Rodríguez",
+                      "Los Castaños", "San Ramón", "Los Carrera", "O'Higgins"]) {
+    assert.ok(art.includes(name), `el mapa debe nombrar ${name}`);
+  }
+  // Referencias de orientación y pin
+  assert.match(art, /Plaza<\/text>/);
+  assert.match(art, /Ruta 5 Sur/);
+  assert.match(art, /FEINKOST/);
+  assert.match(art, /<circle cx="272\.3" cy="133\.8"/, "pin en la esquina Vicuña Mackenna × Gabriela Mistral");
+  // Escala y atribución OSM (ODbL)
+  assert.match(art, /100 m/);
+  assert.match(art, /OpenStreetMap \(ODbL\)/);
+  assert.match(art, /role="img" aria-label="Mapa esquemático/);
+  // Los botones de ruta viven en su propia barra, no posicionados sobre el SVG
+  assert.match(art, /<div class="map-canvas">[\s\S]*<\/svg>\s*<\/div>\s*<div class="map-actions">/);
+  assert.match(art, /class="map-actions"[\s\S]*data-map-link[\s\S]*data-waze-link/);
+  assert.equal(html.includes("go-row"), false, "la barra absoluta .go-row quedó reemplazada");
+});
+
+test("styles.css: mapa sin superposiciones — SVG fluido y acciones en barra propia", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.go-row\{/, ".go-row eliminado");
+  assert.doesNotMatch(css, /\.map-art \.go\{position:absolute/, "los botones ya no se superponen al mapa");
+  assert.match(css, /\.map-art\{display:flex;flex-direction:column/);
+  assert.match(css, /\.map-svg\{display:block;width:100%;height:auto;aspect-ratio:360\/252\}/);
+  assert.match(css, /\.map-svg text\{font-family:/);
+  assert.match(css, /\.map-actions\{display:flex;gap:10px;flex-wrap:wrap/);
+  assert.match(css, /\.map-actions \.go\{[^}]*min-height:48px/);
+  assert.match(css, /\.map-actions \.go\.go-waze\{/);
+  assert.match(css, /\.map-note\{/);
+});
+
+test("index.html + styles.css: drawer con hora de retiro y pasos numerados", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const drawer = html.slice(html.indexOf('<aside class="drawer"'), html.indexOf("</aside>"));
+  assert.match(drawer, /name="pickupWhen" value="asap" checked/);
+  assert.match(drawer, /name="pickupWhen" value="time"/);
+  assert.match(drawer, /<input id="pickupTime" type="time" step="900">/);
+  assert.match(drawer, /id="pickupTimeRow" hidden/);
+  assert.match(drawer, /class="pickup-hours">Atendemos <span data-site="hoursInline">/);
+  for (const n of ["1", "2", "3"]) assert.match(drawer, new RegExp(`class="step-title"><span class="step-n">${n}</span>`));
+  assert.match(drawer, /class="send-note"/);
+  // Accesibilidad: labels asociados a sus campos
+  assert.match(drawer, /<label class="sr" for="nm">Nombre<\/label>/);
+  assert.match(drawer, /<label for="pickupTime">Hora de retiro<\/label>/);
+  assert.match(drawer, /<label for="nt">Notas para el pedido<\/label>/);
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.step-title\{/);
+  assert.match(css, /\.pickup-when\{/);
+  assert.match(css, /\.pickup-time-row\[hidden\]\{display:none\}/);
+  assert.match(css, /\.pickup-hours\{/);
+  assert.match(css, /\.send-note\{/);
+  assert.match(css, /\.opt\{min-height:48px\}/);
+});
+
+test("siteStrings incluye mapHint coherente con SITE (sin duplicar datos en el HTML)", () => {
+  const s = siteStrings();
+  assert.equal(s.mapHint, "Av. Vicuña Mackenna 829 · esquina con Gabriela Mistral");
+  assert.ok(s.mapHint.includes(SITE.number));
 });
