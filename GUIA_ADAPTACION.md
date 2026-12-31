@@ -43,7 +43,8 @@ El resto del sitio (footer, tarjetas, horarios, JSON-LD, estado abierto/cerrado,
 
 - `logo.png` (512×512), `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` (180×180).
 - `og-image.png` 1200×630 (fondo oscuro, logo a la izquierda, texto a la derecha — ver el script con Pillow que se usó para la de Feinkost si lo tienes, o cualquier herramienta de diseño).
-- Colores: `:root` en `styles.css` (`--black`, `--red`, `--gold`…). Mantén el contraste AA de los tokens (hay un test que lo verifica).
+- Colores y tipografías: `:root` en `styles.css` (`--paper`, `--ink`, `--red`, `--gold`, `--f-*`…). Mantén el contraste AA de los tokens sobre el papel (hay un test que lo verifica).
+- Fuentes: van en `fonts/` (woff2, licencia OFL) y se declaran con `@font-face`; si cambias de familias, actualiza los `@font-face`, `--f-display/--f-body/--f-hand/--f-mono`, el `<link rel="preload">` de `index.html` y `PRECACHE` en `sw.js`.
 - `photos/*.webp` (4:3, 800×600 aprox.). Reemplaza **todas** las de Feinkost.
 
 ### 2.4 Dominio y metadatos
@@ -63,7 +64,7 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 ### 2.6 Configuración de producción
 
 - `vercel.json`: buildCommand `echo`, outputDirectory `"."`, cabeceras. La CSP ya permite `wa.me`; si agregas scripts externos (analítica, mapas embebidos, fuentes), **actualiza la CSP** o no cargarán.
-- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v3`).
+- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v5`).
 - `manifest.webmanifest`: `name`, `short_name`, `description`, colores, `id`, `shortcuts`.
 - Borra las variables/archivos que no uses (no hay `.env`).
 
