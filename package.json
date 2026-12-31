@@ -4,6 +4,7 @@
   "description": "Página web del food truck Feinkost (Paillaco, Chile): menú, carrito y pedido por WhatsApp.",
   "type": "module",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "test": "node --test",
     "serve": "node scripts/serve.mjs",

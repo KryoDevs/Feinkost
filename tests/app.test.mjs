@@ -460,6 +460,8 @@ test("páginas legales: existen, están enlazadas desde index y son coherentes",
   assert.match(term, /19\.496/, "cita ley del consumidor");
   assert.match(term, /IVA/, "declara IVA incluido");
   assert.match(term, /retracto/i, "trata el retracto");
+  assert.doesNotMatch(term, /2 horas/, "sin plazos arbitrarios que limiten derechos");
+  assert.match(term, /sin perjuicio de los derechos que la Ley N\.º 19\.496 te reconoce/, "garantía sin perjuicio de la ley");
   const priv = await readFile(new URL("../privacidad.html", import.meta.url), "utf8");
   assert.match(priv, /21\.719/, "cita ley de datos personales");
   assert.match(priv, /localStorage/, "explica el almacenamiento local");
@@ -475,8 +477,9 @@ test("index.html: estado horario, aviso de retiro/IVA y año dinámico", async (
   assert.match(html, /data-year/);
   // El drawer enlaza ambos legales
   assert.match(html, /class="drawer-legal"[\s\S]*terminos\.html[\s\S]*privacidad\.html/);
-  // Toast con acción: contenedor accesible fuera del toast
-  assert.match(html, /id="toastWrap" aria-live="polite"/);
+  // Toast con acción: una sola región viva (role=status en el contenedor)
+  assert.match(html, /id="toastWrap" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(html, /<div class="toast" id="toast"><\/div>/);
 });
 
 test("helpers nuevos: localeLine, hoursInline, parseHM y fmtTime", () => {
