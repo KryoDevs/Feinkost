@@ -72,6 +72,75 @@ export function memGet(path) {
 
 const shortCode = id => id.slice(0, 6).toUpperCase();
 
+/** Las líneas del pedido llegan como array (jsonb). Si por compatibilidad
+ *  llega un string JSON (como hacía antes la API), se desenvuelve una vez. */
+const normalizeItems = v => {
+  if (Array.isArray(v)) return v;
+  if (typeof v === "string") {
+    try {
+      const parsed = JSON.parse(v);
+      if (Array.isArray(parsed)) return parsed;
+      if (typeof parsed === "string") {
+        const again = JSON.parse(parsed);
+        if (Array.isArray(again)) return again;
+      }
+    } catch {}
+  }
+  return [];
+};
+
+/** Día calendario (YYYY-MM-DD) en la zona horaria del negocio (America/Santiago). */
+export const chileDay = (d = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(d instanceof Date ? d : new Date(d));
+
+/** Fecha de hoy en Chile desplazada n días (para series diarias). */
+const shiftDay = (dayStr, delta) => {
+  const [y, m, d] = dayStr.split("-").map(Number);
+  const base = new Date(Date.UTC(y, m - 1, d));
+  base.setUTCDate(base.getUTCDate() + delta);
+  return base.toISOString().slice(0, 10);
+};
+
+/** Emula public.get_metrics_daily(p_days): serie diaria, top de platos y ticket promedio. */
+function memMetricsDaily(pDays = 14) {
+  const days = Math.min(Math.max(Number(pDays) || 14, 1), 90);
+  const today = chileDay();
+  const start = shiftDay(today, -(days - 1));
+  const byDay = new Map();
+  for (let i = 0; i < days; i++) {
+    const day = shiftDay(start, i);
+    byDay.set(day, { date: day, orders: 0, revenueCLP: 0, cancelled: 0 });
+  }
+  const top = new Map();
+  let sum = 0, count = 0;
+  for (const o of mem.orders) {
+    const day = chileDay(o.created_at);
+    const row = byDay.get(day);
+    if (!row) continue;
+    row.orders += 1;
+    if (o.status === "cancelled") { row.cancelled += 1; continue; }
+    row.revenueCLP += Number(o.total) || 0;
+    sum += Number(o.total) || 0;
+    count += 1;
+    for (const li of normalizeItems(o.items)) {
+      const name = li.itemName || li.label || "—";
+      const cur = top.get(name) || { name, qty: 0, revenueCLP: 0 };
+      cur.qty += Number(li.qty) || 0;
+      cur.revenueCLP += Number(li.subtotal) || 0;
+      top.set(name, cur);
+    }
+  }
+  return {
+    days,
+    timezone: "America/Santiago",
+    daily: [...byDay.values()],
+    topItems: [...top.values()].sort((a, b) => b.qty - a.qty || b.revenueCLP - a.revenueCLP).slice(0, 10),
+    avgTicketCLP: count ? Math.round(sum / count) : 0,
+  };
+}
+
 /** Emula public.get_metrics(): agregados calculados en "SQL" (en memoria). */
 function memMetrics() {
   const orders = mem.orders;
@@ -129,7 +198,7 @@ export function memRpc(fn, body = {}) {
         id, short_code: shortCode(id), status: "pending",
         name: body.p_name ? String(body.p_name).trim() : null,
         notes: body.p_notes ? String(body.p_notes).trim() : null,
-        items: typeof body.p_items === "string" ? JSON.parse(body.p_items) : (body.p_items || []),
+        items: normalizeItems(body.p_items),
         total: body.p_total, currency: "CLP",
         pickup_note: body.p_pickup_note || null,
         payment_method: body.p_payment_method || null,
@@ -186,6 +255,16 @@ export function memRpc(fn, body = {}) {
     }
     case "get_metrics":
       return memMetrics();
+    case "get_metrics_daily":
+      return memMetricsDaily(body.p_days);
+    case "set_menu_availability": {
+      seedMenu();
+      const it = mem.items.find(x => x.id === body.p_id);
+      if (!it) return { ok: false, error: "not_found" };
+      it.available = body.p_available !== false;
+      it.updated_at = new Date().toISOString();
+      return { ok: true, id: it.id, available: it.available };
+    }
     case "prune_rate_limits":
       return null;
     default:

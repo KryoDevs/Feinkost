@@ -42,6 +42,40 @@ export async function buildMetrics() {
   return { ...base, ...normalizeMetrics(raw) };
 }
 
+/** Normaliza la respuesta de get_metrics_daily() (serie diaria, top de platos, ticket promedio). */
+export function normalizeDaily(raw) {
+  const out = { days: 0, timezone: "America/Santiago", daily: [], topItems: [], avgTicketCLP: 0 };
+  if (!raw || typeof raw !== "object") return out;
+  out.days = Number(raw.days) || 0;
+  if (typeof raw.timezone === "string" && raw.timezone) out.timezone = raw.timezone;
+  out.avgTicketCLP = Number(raw.avgTicketCLP) || 0;
+  if (Array.isArray(raw.daily)) {
+    out.daily = raw.daily
+      .filter(d => d && typeof d.date === "string")
+      .map(d => ({
+        date: d.date.slice(0, 10),
+        orders: Number(d.orders) || 0,
+        revenueCLP: Number(d.revenueCLP) || 0,
+        cancelled: Number(d.cancelled) || 0,
+      }));
+  }
+  if (Array.isArray(raw.topItems)) {
+    out.topItems = raw.topItems
+      .filter(i => i && i.name != null)
+      .map(i => ({ name: String(i.name), qty: Number(i.qty) || 0, revenueCLP: Number(i.revenueCLP) || 0 }));
+  }
+  return out;
+}
+
+export async function buildDaily(pDays = 14) {
+  const days = Math.min(Math.max(parseInt(pDays, 10) || 14, 1), 90);
+  const base = { days, timezone: "America/Santiago", daily: [], topItems: [], avgTicketCLP: 0 };
+  if (!supaConfigured()) return base;
+  const raw = await pgRpc("get_metrics_daily", { p_days: days });
+  const out = normalizeDaily(raw);
+  return { ...base, ...out, days: out.days || days };
+}
+
 function toPrometheus(m) {
   const lines = [
     "# HELP feinkost_orders_total Pedidos registrados.",
@@ -83,6 +117,14 @@ export async function fetch(request) {
     return jsonResponse(500, { error: "metrics_failed" });
   }
   const url = new URL(request.url);
+  if (url.searchParams.get("daily")) {
+    try {
+      const daily = await buildDaily(url.searchParams.get("daily") === "1" ? 14 : url.searchParams.get("daily"));
+      return jsonResponse(200, { ok: true, via: auth.via, daily });
+    } catch {
+      return jsonResponse(500, { error: "metrics_failed" });
+    }
+  }
   if (url.searchParams.get("format") === "prom") {
     return new Response(toPrometheus(m), {
       status: 200,

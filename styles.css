@@ -355,6 +355,28 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .os-msg{margin:8px 0 0;font-size:.88rem;color:var(--ink-2)}
 .os-meta{margin:6px 0 0;font-size:.8rem;color:var(--muted)}
 .os-meta b{color:var(--ink)}
+.os-note{margin:8px 0 0;font-size:.72rem;color:var(--muted);line-height:1.45}
+
+/* Chip flotante del estado del pedido (fuera del drawer) */
+.order-chip{position:fixed;left:0;right:0;bottom:0;z-index:61;display:flex;justify-content:center;padding:0 16px calc(12px + env(safe-area-inset-bottom,0px));pointer-events:none}
+.order-chip[hidden]{display:none}
+.order-chip button{pointer-events:auto;display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:8px 16px;border:2px solid var(--stroke);border-radius:var(--r-pill);background:var(--paper-2);color:var(--ink);box-shadow:0 4px 0 var(--shadow-soft);font-size:.8rem;font-weight:700}
+.order-chip button:hover{background:var(--gold);color:var(--on-gold)}
+.order-chip .oc-code{font-family:var(--f-mono);font-size:.86rem;font-weight:700;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.order-chip .oc-state{padding:2px 10px;border-radius:var(--r-pill);font-family:var(--f-mono);font-size:.62rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--gold);color:var(--on-gold);border:1.5px solid var(--block)}
+.order-chip .oc-state[data-os="confirmed"]{background:var(--block);color:var(--gold)}
+.order-chip .oc-state[data-os="preparing"]{background:var(--gold);color:var(--on-gold)}
+.order-chip .oc-state[data-os="ready"]{background:var(--green);color:var(--on-accent)}
+.order-chip .oc-state[data-os="delivered"]{background:var(--field-checked);color:var(--ink)}
+.order-chip .oc-state[data-os="cancelled"]{background:var(--red);color:var(--on-accent)}
+.order-chip .oc-detail{font-family:var(--f-mono);font-size:.72rem;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.order-chip .oc-detail[hidden]{display:none}
+/* Con el carrito visible (barra fija abajo), el chip sube para no taparla */
+.sticky-order.show ~ .order-chip{bottom:76px}
+@media (max-width:720px){
+  .sticky-order.show ~ .order-chip{bottom:84px}
+  .order-chip button{font-size:.74rem;padding:8px 13px;gap:8px}
+}
 
 /* ===== Aviso con acción (Deshacer) ===== */
 .toast-wrap{position:fixed;left:0;right:0;bottom:104px;z-index:90;display:flex;justify-content:center;padding:0 16px;pointer-events:none}
@@ -533,6 +555,44 @@ html:has(body.legal){scroll-padding-top:24px}
   .admin-bar{align-items:flex-start;flex-direction:column}
 }
 
+/* Panel: automatización, impresión de comanda y disponibilidad del menú */
+.admin-live{display:inline-flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.admin-live::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--paper-2),0 0 0 3.5px var(--green)}
+.admin-live[data-state="off"]::before{background:var(--faint);box-shadow:0 0 0 2px var(--paper-2),0 0 0 3.5px var(--faint)}
+.admin-order.admin-new{border-left-color:var(--red);box-shadow:0 0 0 3px var(--gold)}
+.admin-order.admin-new .os-code::after{content:" · nuevo";color:var(--red-2);font-family:var(--f-mono);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase}
+.admin-act-print{display:inline-flex;align-items:center;gap:7px}
+.admin-order-mine{display:inline-flex;align-items:center;gap:7px;margin:14px 0 0;padding:3px 6px 3px 14px;border:2px solid var(--stroke);border-radius:var(--r-pill);background:var(--paper-2);font-family:var(--f-mono);font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+.admin-order-mine button{min-height:34px;padding:4px 12px;border:0;border-radius:var(--r-pill);background:var(--block);color:var(--gold);font-family:var(--f-mono);font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.admin-order-mine button:hover{background:var(--gold);color:var(--on-gold)}
+
+/* Menú: lista de disponibilidad en caliente */
+.menu-admin{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.menu-admin-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:2px solid var(--stroke);border-radius:var(--r-sm);background:var(--paper-2)}
+.menu-admin-row div{flex:1;min-width:0}
+.menu-admin-row b{display:block;font-size:.9rem;color:var(--ink)}
+.menu-admin-row small{display:block;font-family:var(--f-mono);font-size:.68rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu-admin-row button{flex:none;min-height:44px;padding:9px 14px;font-weight:700;font-size:.78rem}
+.menu-admin-row[data-available="0"]{border-color:var(--red-2);background:var(--paper)}
+.menu-admin-row[data-available="0"] button{border-color:var(--red-2);color:var(--red-2);background:transparent}
+.menu-admin-row[data-available="0"] small{color:var(--red-2);font-weight:700}
+
+/* Métricas por día (barras CSS, sin librerías) */
+.admin-daily{margin:8px 0 22px;padding:16px 18px;border:2px solid var(--stroke);border-radius:var(--r-sm);background:var(--paper-2)}
+.admin-daily h3{margin:0 0 12px;font-family:var(--f-display);font-weight:400;font-size:1.2rem}
+.admin-daily-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(26px,1fr));gap:6px;align-items:end;min-height:120px}
+.admin-day{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.admin-day i{display:block;width:100%;min-height:3px;border-radius:var(--r-md) var(--r-md) 0 0;background:var(--gold);border:1.5px solid var(--stroke)}
+/* Barras: altura relativa al máximo (el JS redondea a múltiplos de 5) */
+.admin-day-bar{height:calc(var(--h,10) * 1%)}
+.admin-day-bar[data-w="5"]{--h:5}.admin-day-bar[data-w="10"]{--h:10}.admin-day-bar[data-w="15"]{--h:15}.admin-day-bar[data-w="20"]{--h:20}.admin-day-bar[data-w="25"]{--h:25}.admin-day-bar[data-w="30"]{--h:30}.admin-day-bar[data-w="35"]{--h:35}.admin-day-bar[data-w="40"]{--h:40}.admin-day-bar[data-w="45"]{--h:45}.admin-day-bar[data-w="50"]{--h:50}.admin-day-bar[data-w="55"]{--h:55}.admin-day-bar[data-w="60"]{--h:60}.admin-day-bar[data-w="65"]{--h:65}.admin-day-bar[data-w="70"]{--h:70}.admin-day-bar[data-w="75"]{--h:75}.admin-day-bar[data-w="80"]{--h:80}.admin-day-bar[data-w="85"]{--h:85}.admin-day-bar[data-w="90"]{--h:90}.admin-day-bar[data-w="95"]{--h:95}.admin-day-bar[data-w="100"]{--h:100}
+.admin-day small{font-family:var(--f-mono);font-size:.6rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin-top{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.admin-top li{display:flex;justify-content:space-between;gap:12px;font-size:.88rem;color:var(--ink-2);border-bottom:1.5px dashed var(--line-2);padding-bottom:5px}
+.admin-top li span{font-family:var(--f-mono);font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin-daily-meta{margin:12px 0 0;font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+
+
 /* ===== Modo noche «sello» =====
  * Tres estados: claro (por defecto), oscuro automático (si el sistema lo pide y
  * la persona no ha elegido) y forzado con <html data-theme="dark"|"light">.
@@ -649,4 +709,27 @@ html:has(body.legal){scroll-padding-top:24px}
 @media (max-width:430px){
   .brand-t{display:none}
   .brand-logo{width:44px;height:44px}
+}
+/* Impresión: solo la comanda del pedido (o el pedido abierto) */
+@media print{
+  body{background:var(--paper-2) !important;color:#000 !important;font-family:ui-monospace,Menlo,Consolas,monospace !important}
+  .skip,.top,.admin-bar,.admin-filters,.admin-cards,.admin-live,#panelErr,#inboxErr,.admin-err,footer,.admin-login,.admin-fb,.admin-acts,.admin-daily,.menu-admin,.order-chip,.no-print{display:none !important}
+  .admin-body main{padding:0 !important;max-width:none !important}
+  .admin-body h1,.admin-body .eyebrow,.admin-body .legal-updated{display:none}
+  #orders{display:block}
+  body.printing .admin-order{display:none !important}
+  body.printing .admin-order.printing{display:block !important;margin:0;padding:0;border:0;border-radius:var(--r-sm);background:var(--paper-2);box-shadow:none;break-inside:avoid}
+  .admin-order{padding:0;margin:0 0 18px;border:0;border-radius:var(--r-sm);background:var(--paper-2);box-shadow:none;break-inside:avoid}
+  .admin-order-head{margin:0 0 6px}
+  .admin-order-meta{margin-left:0;width:auto;color:#000}
+  .admin-order.admin-new{box-shadow:none}
+  .admin-order.admin-new .os-code::after{content:""}
+  .os-code{font-size:1.5rem;letter-spacing:.08em}
+  .os-badge{padding:1px 8px;border:1px solid #000;background:var(--paper-2) !important;color:#000 !important}
+  .admin-lines li,.admin-lines li span{color:#000;border-bottom:1px dashed #555}
+  .admin-order-total b{background:var(--paper-2);color:#000;border:1px solid #000;padding:0 6px}
+  .admin-order-notes,.admin-order-pickup,.admin-order-name,.admin-order-foot{color:#000}
+  .admin-order-pickup{background:var(--paper-2);border:1px solid #000;color:#000}
+  .admin-order-mine{display:none}
+  a[href]::after{content:""}
 }

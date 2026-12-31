@@ -11,7 +11,7 @@ process.env.ORDER_WEBHOOK_TOKEN = "test-admin-token-123";
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const { fetch: menu } = await import("../api/menu.js");
+const { fetch: menuHandler } = await import("../api/menu.js");
 const { fetch: orders } = await import("../api/orders.js");
 const { fetch: order } = await import("../api/order.js");
 const { fetch: health } = await import("../api/health.js");
@@ -20,6 +20,7 @@ const { fetch: adminStatus } = await import("../api/admin/status.js");
 const { fetch: adminMetrics } = await import("../api/admin/metrics.js");
 const { fetch: feedback } = await import("../api/feedback.js");
 const { fetch: adminFeedback } = await import("../api/admin/feedback.js");
+const { fetch: adminMenu } = await import("../api/admin/menu.js");
 
 const call = async (handler, path, { method = "GET", body, headers = {} } = {}) => {
   const init = { method, headers: { ...headers } };
@@ -48,7 +49,7 @@ before(async () => {
 });
 
 test("GET /api/menu devuelve el catálogo desde la BD (memoria)", async () => {
-  const r = await call(menu, "/api/menu");
+  const r = await call(menuHandler, "/api/menu");
   assert.equal(r.status, 200);
   assert.equal(r.data.ok, true);
   assert.equal(r.data.source, "db");
@@ -59,7 +60,7 @@ test("GET /api/menu devuelve el catálogo desde la BD (memoria)", async () => {
 });
 
 test("GET /api/menu rechaza métodos no permitidos", async () => {
-  const r = await call(menu, "/api/menu", { method: "POST" });
+  const r = await call(menuHandler, "/api/menu", { method: "POST" });
   assert.equal(r.status, 405);
 });
 
@@ -450,4 +451,119 @@ test("health expone el check de la RPC de métricas y el buzón", async () => {
   assert.equal(h.data.checks.metrics, "ok");
   assert.equal(h.data.checks.feedback, "ok");
   assert.equal(typeof h.data.checks.dbLatencyMs, "number");
+});
+
+/* ===== Menú: disponibilidad en caliente y métricas por día ===== */
+
+test("admin menu: requiere credenciales y lista los platos con su disponibilidad", async () => {
+  const noAuth = await call(adminMenu, "/api/admin/menu");
+  assert.equal(noAuth.status, 401);
+  const r = await call(adminMenu, "/api/admin/menu", { headers: ADMIN });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  assert.ok(r.data.items.length >= 10);
+  const r1 = r.data.items.find(i => i.id === "r1");
+  assert.equal(r1.name, "California Rolls");
+  assert.equal(r1.categoryKey, "rolls");
+  assert.equal(r1.available, true);
+  assert.equal(typeof r1.price, "number");
+});
+
+test("admin menu: marca agotado un plato, bloquea pedidos y lo vuelve a habilitar", async () => {
+  const off = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN, body: { id: "r1", available: false },
+  });
+  assert.equal(off.status, 200);
+  assert.equal(off.data.available, false);
+
+  // El catálogo público lo refleja
+  const menuRes = await call(menuHandler, "/api/menu");
+  const r1 = menuRes.data.menu.flatMap(c => c.items).find(i => i.id === "r1");
+  assert.equal(r1.available, false);
+
+  // Y /api/orders lo rechaza con 422 unavailable
+  const blocked = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.31" },
+    body: { items: [{ key: "r1", qty: 1 }], clientToken: "tok_unavail_" + Math.random().toString(36).slice(2, 10) },
+  });
+  assert.equal(blocked.status, 422);
+  assert.equal(blocked.data.error, "unavailable");
+
+  const on = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN, body: { id: "r1", available: true },
+  });
+  assert.equal(on.status, 200);
+  assert.equal(on.data.available, true);
+  const ok = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.32" },
+    body: { items: [{ key: "r1", qty: 1 }], clientToken: "tok_avail_" + Math.random().toString(36).slice(2, 10) },
+  });
+  assert.equal(ok.status, 201);
+});
+
+test("admin menu: valida el cuerpo (id, booleano real, plato inexistente) y el método", async () => {
+  const badId = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { id: "../x", available: false } });
+  assert.equal(badId.status, 400);
+  assert.equal(badId.data.error, "invalid_id");
+  for (const available of ["false", 0, null, undefined]) {
+    const r = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { id: "r1", available } });
+    assert.equal(r.status, 422, `available=${JSON.stringify(available)} debe ser 422`);
+    assert.equal(r.data.error, "invalid_available");
+  }
+  const nope = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { id: "no-existe", available: false } });
+  assert.equal(nope.status, 404);
+  const wrong = await call(adminMenu, "/api/admin/menu", { method: "DELETE", headers: ADMIN });
+  assert.equal(wrong.status, 405);
+});
+
+test("métricas por día: serie completa, top de platos y ticket promedio", async () => {
+  const r = await call(adminMetrics, "/api/admin/metrics?daily=7", { headers: ADMIN });
+  assert.equal(r.status, 200);
+  const d = r.data.daily;
+  assert.equal(d.days, 7);
+  assert.equal(d.timezone, "America/Santiago");
+  assert.equal(d.daily.length, 7);
+  // Días consecutivos y en orden
+  for (let i = 1; i < d.daily.length; i++) {
+    const [a, b] = [new Date(d.daily[i - 1].date), new Date(d.daily[i].date)];
+    assert.equal(Math.round((b - a) / 86400000), 1, "la serie es diaria y consecutiva");
+  }
+  const today = d.daily[d.daily.length - 1];
+  assert.ok(today.orders >= 1, "el pedido de prueba cae en el día de hoy (hora de Chile)");
+  assert.ok(today.revenueCLP >= 9000);
+  assert.ok(d.topItems.length >= 1);
+  assert.equal(d.topItems[0].name, "California Rolls");
+  assert.ok(d.topItems[0].qty >= 2);
+  assert.ok(d.avgTicketCLP > 0);
+  // Los días sin pedidos vienen en cero (no se omiten)
+  assert.ok(d.daily.some(x => x.orders === 0));
+});
+
+test("métricas por día: exige admin y acota la ventana pedida", async () => {
+  const noAuth = await call(adminMetrics, "/api/admin/metrics?daily=7");
+  assert.equal(noAuth.status, 401);
+  const big = await call(adminMetrics, "/api/admin/metrics?daily=999", { headers: ADMIN });
+  assert.equal(big.status, 200);
+  assert.equal(big.data.daily.days, 90, "la ventana se acota a 90 días");
+});
+
+test("POST /api/orders guarda items como ARRAY (sin doble codificación)", async () => {
+  const tok = "tok_items_" + Math.random().toString(36).slice(2, 10);
+  const created = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.41" },
+    body: { items: [{ key: "hr5", qty: 1 }], clientToken: tok },
+  });
+  assert.equal(created.status, 201);
+  // /api/order devuelve las líneas (si items hubiera quedado como string, lines sería [])
+  const pub = await call(order, `/api/order?id=${created.data.id}`);
+  assert.equal(pub.status, 200);
+  assert.equal(Array.isArray(pub.data.lines), true);
+  assert.equal(pub.data.lines.length, 1);
+  assert.equal(pub.data.lines[0].label, "Kimbap");
+  // y el panel (admin) también las ve
+  const list = await call(adminOrders, "/api/admin/orders?limit=100", { headers: ADMIN });
+  const row = list.data.orders.find(o => o.id === created.data.id);
+  assert.ok(row, "el pedido aparece en el panel");
+  assert.equal(row.items.length, 1);
+  assert.equal(row.items[0].label, "Kimbap");
 });

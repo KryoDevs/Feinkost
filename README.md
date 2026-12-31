@@ -20,12 +20,13 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v10
+sw.js                      service worker (precache + offline básico), versión v11
 theme-init.js              aplica el tema claro/noche guardado antes del primer pintado (en el <head>)
 theme.js                   lógica del tema (botón sol/luna, theme-color, favicon) para la portada y el panel
 robots.txt, sitemap.xml    SEO técnico
 vercel.json                deploy estático + funciones /api + caché + CSP y cabeceras
-api-client.js              cliente de la API para el navegador (createOrder, getOrder, getMenu, sendFeedback)
+api-client.js              cliente de la API para el navegador (createOrder, getOrder, getMenu, sendFeedback, waitForOrderChange)
+order-state.js             persistencia y helpers del último pedido (localStorage 24 h, ?order=<uuid>)
 admin.html, admin.js       panel del local: login (Supabase Auth), pedidos, estados, métricas y buzón de opiniones
 api/                       Vercel Functions (firma Web: export fetch(request) → Response)
   menu.js                  GET  /api/menu            catálogo público (BD; fallback snapshot)
@@ -36,7 +37,8 @@ api/                       Vercel Functions (firma Web: export fetch(request) �
   health.js                GET  /api/health          health check para monitoreo
   admin/orders.js          GET  /api/admin/orders    pedidos recientes (admin)
   admin/status.js          POST /api/admin/status    cambiar estado (admin)
-  admin/metrics.js         GET  /api/admin/metrics   métricas JSON o ?format=prom
+  admin/metrics.js         GET  /api/admin/metrics   métricas JSON, ?daily=14 (serie por día) o ?format=prom
+  admin/menu.js            GET/POST /api/admin/menu  catálogo y disponibilidad en caliente
   admin/feedback.js        GET/POST /api/admin/feedback  buzón de opiniones (admin)
 server/                    lógica compartida del backend (sin dependencias)
   validate.js              DTO, validación y recálculo de precios con el catálogo real (+ validateFeedback)
@@ -65,7 +67,7 @@ Requisito: **Node.js ≥ 20** (solo para los scripts; la página en sí no lo ne
 
 ```bash
 npm run serve       # → http://localhost:3000 (estáticos + /api; sin Supabase usa backend en memoria)
-npm test            # tests unitarios + integración de la API (122, sin red)
+npm test            # tests unitarios + integración de la API (143, sin red)
 npm run check       # verifica assets, manifest, sitemap, sw, legales, CSP y cabeceras
 npm run smoke:api   # smoke HTTP contra el servidor local (o: node scripts/smoke-api.mjs <url>)
 ```
@@ -189,9 +191,14 @@ precios o disponibilidad en caliente: editar las tablas `menu_*` en Supabase
    hash con `RATE_LIMIT_SALT`), comprueba idempotencia por `clientToken` e
    inserta el pedido en una **transacción** (función SQL `create_order`) con
    UUID aleatorio (capability) y `short_code` (6 caracteres para mostrar).
-4. El frontend muestra el bloque de seguimiento (`#orderStatus`) y añade
+4. El frontend muestra el bloque de seguimiento (`#orderStatus`) y un **chip
+   flotante** (`#orderChip`) con el código y el estado, y añade
    `Código de pedido: #XXXXXX` al mensaje de WhatsApp. `GET /api/order?id=`
    devuelve solo estado/total/líneas (sin nombre, notas ni token).
+   El pedido se **guarda en el dispositivo** (`order-state.js`,
+   `localStorage`, 24 h) y se sigue en vivo cada 20 s mientras la pestaña esté
+   visible; el enlace `/?order=<uuid>` recupera el seguimiento en otro
+   dispositivo. Al cambiar el carrito o vaciarlo se olvida.
 5. El local gestiona los pedidos en **`/admin.html`** (login con Supabase Auth
    de un usuario en `admin_users`, o `X-Admin-Token` para automatizaciones):
    lista, filtro por estado, botones Confirmar / En preparación / Listo /
@@ -209,7 +216,9 @@ precios o disponibilidad en caliente: editar las tablas `menu_*` en Supabase
 | POST | `/api/feedback` | pública + rate limit | buzón de opiniones; `201` / `200` idempotente / `422` / `429` |
 | GET | `/api/admin/orders` | admin | pedidos recientes (`?status=&limit=`) |
 | POST | `/api/admin/status` | admin | cambiar estado |
-| GET | `/api/admin/metrics` | admin | métricas (`?format=prom` para Prometheus) |
+| GET | `/api/admin/metrics` | admin | métricas (`?daily=14` serie por día; `?format=prom` para Prometheus) |
+| GET | `/api/admin/menu` | admin | platos con su disponibilidad (`{items:[{id,name,categoryKey,categoryName,price,available}]}`) |
+| POST | `/api/admin/menu` | admin | marcar agotado/disponible (`{id, available}` booleano real) |
 | GET | `/api/admin/feedback` | admin | últimos mensajes del buzón (`?limit=`) |
 | POST | `/api/admin/feedback` | admin | marcar/desmarcar un mensaje como atendido (`{id, handled}`) |
 
@@ -247,7 +256,7 @@ envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
 - **RLS activo** en todas las tablas y `revoke` para `anon`/`authenticated`:
   el navegador nunca lee ni escribe la BD directamente; solo la API con la
   `service_role` key (variable de entorno de Vercel, nunca en el cliente).
-- **RPC cerradas**: las 10 funciones `SECURITY DEFINER` de `public` tienen
+- **RPC cerradas**: las 12 funciones `SECURITY DEFINER` de `public` tienen
   `EXECUTE` revocado para `PUBLIC`, `anon` y `authenticated` (solo
   `service_role`), `search_path` fijo y los privilegios por defecto ajustados
   para que las funciones futuras no nazcan abiertas
@@ -320,7 +329,30 @@ para probar el flujo completo sin red.
 `sb_publishable_…` embebida en `admin.js`; no es secreta). Solo los usuarios
 presentes en `admin_users` pasan el filtro del backend: crear el usuario en
 Supabase Auth y luego `insert into admin_users(user_id, email) select id, email
-from auth.users where email = '…';`. Automatización con curl:
+from auth.users where email = '…';`.
+
+Operación en el mostrador:
+
+- **Auto-actualización** cada 25 s (pausada con la pestaña oculta o mientras
+  hay una carga en curso) y al volver a la pestaña; el estado se ve en la
+  etiqueta «Auto-actualización» de la barra de pedidos.
+- **Aviso de pedido nuevo**: campanita (WebAudio, sin archivos, respeta
+  `prefers-reduced-motion`), título de la pestaña parpadeando («2 pedidos
+  nuevos · …») y notificación del sistema si la pestaña está en segundo plano
+  (se pide permiso una sola vez tras el primer login). El pedido nuevo queda
+  resaltado y el aviso se limpia al mirar la pestaña.
+- **Imprimir comanda**: botón por pedido (`body.printing` → solo ese pedido) y
+  `Ctrl/Cmd+P` imprime los pedidos visibles. También sirve para la impresora
+  térmica de 80 mm (una columna).
+- **Menú: disponibilidad** en caliente: «Marcar agotado» / «Volver a
+  disponible» por plato (`POST /api/admin/menu`). La carta lo muestra como
+  «Agotado» y `/api/orders` lo rechaza con `422 unavailable`.
+- **Últimos 14 días**: barras de ventas por día, top de platos más pedidos y
+  ticket promedio (`GET /api/admin/metrics?daily=14`).
+- **Cierre por inactividad**: a los 20 min sin interacción (aviso a los 19) la
+  sesión se cierra y el panel vuelve al login.
+
+Automatización con curl:
 
 ```bash
 curl -X POST https://feinkost.vercel.app/api/admin/status \
@@ -334,7 +366,10 @@ curl -X POST https://feinkost.vercel.app/api/admin/status \
   la BD (latencia), del snapshot del menú, del buzón y de la RPC de métricas
   (`checks.metrics`); `503` si algo crítico falla.
 - `GET /api/admin/metrics` JSON (pedidos hoy/totales, ventas CLP, por estado,
-  contadores) o `?format=prom` para Prometheus.
+  contadores) o `?format=prom` para Prometheus; con `?daily=14` (1–90) devuelve
+  la serie por día en hora de Chile (`daily[]`), el top de platos
+  (`topItems[]`) y el ticket promedio (`avgTicketCLP`), todo agregado en SQL
+  (`get_metrics_daily`).
 - Logs de las funciones en Vercel (Runtime Logs) con `VERCEL_GIT_COMMIT_SHA`
   como versión en `/api/health`.
 
@@ -348,12 +383,16 @@ curl -X POST https://feinkost.vercel.app/api/admin/status \
 `feinkost_feedback_handled` (RPC `mark_feedback_handled`),
 `security_hardening_rpc` (revoke de `EXECUTE` a `PUBLIC`/`anon`/`authenticated`
 en las RPC, `alter default privileges` y RPC `get_metrics` para los agregados
-del panel), `rate_limits_autoprune` (`search_path` fijo en las 10 RPC, índice
+del panel), `rate_limits_autoprune` (`search_path` fijo en las 10 RPC de entonces, índice
 por `window_start` y poda de ventanas viejas dentro de `bump_rate_limit`) e
 `idempotencia_atomica_y_search_path` (índice único parcial en
 `orders.client_token`, `create_order`/`submit_feedback` con
 `INSERT ... ON CONFLICT`, validación de estado en `update_order_status` y
-`search_path = public, pg_temp` en todas las funciones).
+`search_path = public, pg_temp` en todas las funciones),
+`menu_availability_y_metricas_diarias` (RPC `set_menu_availability` y
+`get_metrics_daily`) y `fix_items_doble_codificacion` (los pedidos se
+guardaban con `items` como string JSON: se repara lo existente y `create_order`
+desenvuelve un string JSON si llegara así).
 El SQL de todas ellas está versionado en `supabase/migrations/` (misma
 versión `YYYYMMDDHHMMSS` que la tabla de migraciones de Supabase).
 Los privilegios por defecto de tablas y secuencias también quedaron revocados
@@ -454,11 +493,11 @@ Cómo funciona:
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v10`): precachea estilos, JS, logo,
+- **Service worker** (`sw.js`, versión `v11`): precachea estilos, JS, logo,
   iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
-    `sw.js` (p. ej. a `v10`).
+    `sw.js` (p. ej. a `v11`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).
@@ -501,7 +540,7 @@ Cómo funciona:
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 126:
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 143:
 frontend + tema + feedback + validación del backend + integración de las
 funciones `/api` con backend en memoria, sin red), el check de assets/CSP
 (`npm run check`) y el smoke HTTP de

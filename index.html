@@ -296,6 +296,9 @@
 </footer>
 
 <div class="sticky-order" id="sticky"><button type="button" id="openCart2"><span>Ver mi pedido y enviar</span><span class="tot" id="barTotal">$0</span></button></div>
+<div class="order-chip" id="orderChip" hidden>
+  <button type="button" id="orderChipBtn" aria-controls="drawer"><span class="oc-code" id="chipCode">#</span><span class="oc-state" id="chipState" data-os="pending">Recibido</span><span class="oc-detail" id="chipDetail" hidden></span></button>
+</div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle" aria-hidden="true" inert>
   <div class="drawer-h"><h2 id="dtitle" tabindex="-1">Tu pedido</h2><button class="close" id="closeCart" type="button" aria-label="Cerrar">✕</button></div>

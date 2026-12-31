@@ -23,6 +23,25 @@ export async function loadCatalog() {
   return { cats: CATS, source: "snapshot" };
 }
 
+/** Lista plana de platos (para el panel): id, nombre, categoría, precio y disponibilidad. */
+export async function listMenuItems() {
+  const { cats, source } = await loadCatalog();
+  const items = [];
+  for (const c of cats) {
+    for (const it of c.items) {
+      items.push({
+        id: it.id,
+        name: it.n,
+        categoryKey: c.k,
+        categoryName: c.n,
+        price: it.p,
+        available: it.available !== false,
+      });
+    }
+  }
+  return { items, source };
+}
+
 export async function fetch(request) {
   if (request.method !== "GET") {
     return new Response(JSON.stringify({ error: "method_not_allowed", message: "Usa GET." }), {

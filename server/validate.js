@@ -259,6 +259,20 @@ export function buildCatalog({ categories, items, options }) {
   })).filter(c => c.items.length > 0);
 }
 
+/**
+ * Las líneas de un pedido tal como vienen de la BD. `orders.items` es jsonb,
+ * pero durante un tiempo la API lo escribió doble codificado (un string JSON
+ * dentro de jsonb). Se desenvuelve una vez por compatibilidad para que el
+ * panel y /api/order nunca pinten un pedido sin líneas.
+ */
+export function toItemsArray(raw) {
+  let v = raw;
+  for (let i = 0; i < 2 && typeof v === "string"; i++) {
+    try { v = JSON.parse(v); } catch { return []; }
+  }
+  return Array.isArray(v) ? v : [];
+}
+
 /** ¿Es un UUID v4 válido? (id de pedido = capability no adivinable) */
 export const isUuid = s =>
   typeof s === "string" &&

@@ -61,10 +61,35 @@
         <button type="button" class="tab" data-filter="delivered">Entregados</button>
         <button type="button" class="tab" data-filter="cancelled">Cancelados</button>
       </div>
+      <span class="admin-live" id="liveState" data-state="off" role="status" aria-live="polite">Auto-actualización: apagada</span>
       <button type="button" class="btn-ghost-sm" id="refresh">Actualizar</button>
     </div>
     <p class="admin-err" id="panelErr" role="alert" hidden></p>
     <div id="orders" aria-live="polite"></div>
+
+    <section id="daily" aria-labelledby="daily-t">
+      <div class="admin-bar">
+        <h2 id="daily-t">Últimos 14 días</h2>
+        <button type="button" class="btn-ghost-sm" id="dailyRefresh">Actualizar</button>
+      </div>
+      <div class="admin-daily">
+        <h3>Ventas por día</h3>
+        <div class="admin-daily-bars" id="dailyBars" role="img" aria-label="Ventas por día"></div>
+        <p class="admin-daily-meta" id="dailyMeta"></p>
+        <h3>Platos más pedidos</h3>
+        <ol class="admin-top" id="topItems"></ol>
+      </div>
+    </section>
+
+    <section id="menuAdmin" aria-labelledby="menuAdmin-t">
+      <div class="admin-bar">
+        <h2 id="menuAdmin-t">Menú: disponibilidad</h2>
+        <button type="button" class="btn-ghost-sm" id="menuRefresh">Actualizar</button>
+      </div>
+      <p class="admin-err" id="menuErr" role="alert" hidden></p>
+      <p class="admin-daily-meta">Marca un plato como agotado cuando se acabe: la carta lo muestra como «Agotado» y no se puede pedir.</p>
+      <div id="menuList" class="menu-admin" aria-live="polite"></div>
+    </section>
 
     <section id="inbox" aria-labelledby="inbox-t">
       <div class="admin-bar">

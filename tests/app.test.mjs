@@ -428,7 +428,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v10"/);
+  assert.match(sw, /const VERSION = "v11"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -1067,7 +1067,7 @@ test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la 
   assert.match(adminJs, /import \{ setupTheme \} from "\.\/theme\.js"/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/theme-init.js"') && sw.includes('"/theme.js"'), "sw precachea el tema");
-  assert.match(sw, /const VERSION = "v10"/);
+  assert.match(sw, /const VERSION = "v11"/);
 });
 
 test("feedback: validación del cliente coherente con el servidor", async () => {
@@ -1271,4 +1271,175 @@ test("app.js escapa los atributos que salen del catálogo (BD) y no arma selecto
   assert.match(src, /src="photos\/\$\{esc\(m\.img\)\}"/, "la ruta de la foto se escapa");
   assert.match(src, /c\.dataset\.card === id/, "updateCard compara por dataset, sin selector CSS");
   assert.match(src, /el\.dataset\.toggle === k/);
+});
+
+/* ===== Seguimiento del pedido: persistencia (order-state.js) ===== */
+
+test("order-state: guarda, lee y caduca el último pedido (24 h)", async () => {
+  const os = await import("../order-state.js");
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const now = 1_800_000_000_000;
+  const order = { id: "3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f", shortCode: "3F2B8C", total: 9000, status: "pending", clientToken: "web_abc" };
+  assert.equal(os.writeLastOrder(storage, order, now), true);
+  const read = os.readLastOrder(storage, now + 1000);
+  assert.equal(read.id, order.id);
+  assert.equal(read.shortCode, "3F2B8C");
+  assert.equal(os.STORE_LAST_ORDER, "feinkost.order.v1");
+  // Justo antes de 24 h sigue; pasada la ventana se descarta y se limpia
+  assert.ok(os.readLastOrder(storage, now + os.ORDER_TTL_MS - 1));
+  assert.equal(os.readLastOrder(storage, now + os.ORDER_TTL_MS + 1), null);
+  assert.equal(storage.getItem(os.STORE_LAST_ORDER), null, "al expirar se borra del almacenamiento");
+  assert.equal(os.orderTtlLabel(), "24 h");
+});
+
+test("order-state: tolera basura, ids inválidos y storage roto", async () => {
+  const os = await import("../order-state.js");
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  assert.equal(os.readLastOrder(storage), null, "sin nada guardado");
+  assert.equal(os.writeLastOrder(storage, { id: "no-es-uuid" }), false, "no guarda ids inválidos");
+  assert.equal(os.parseStoredOrder({ id: "3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f" }), null, "sin savedAt no vale");
+  assert.equal(os.parseStoredOrder("texto"), null);
+  assert.equal(os.parseStoredOrder(null), null);
+  mem.set(os.STORE_LAST_ORDER, "{ json roto");
+  assert.equal(os.readLastOrder(storage), null);
+  assert.equal(storage.getItem(os.STORE_LAST_ORDER), null, "el JSON roto se limpia");
+  assert.equal(os.writeLastOrder(null, { id: "3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f" }), false, "sin storage no falla");
+  os.clearLastOrder(null); // no lanza
+});
+
+test("order-state: ?order=<uuid> en la URL (enlace recuperable) y estados terminales", async () => {
+  const os = await import("../order-state.js");
+  const uuid = "3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f";
+  assert.equal(os.orderIdFromSearch(`?order=${uuid}`), uuid);
+  assert.equal(os.orderIdFromSearch(`?foo=1&order=${uuid}`), uuid);
+  assert.equal(os.orderIdFromSearch("?order=123"), null);
+  assert.equal(os.orderIdFromSearch("?order=<script>"), null);
+  assert.equal(os.orderIdFromSearch(""), null);
+  assert.equal(os.isTerminalStatus("delivered"), true);
+  assert.equal(os.isTerminalStatus("cancelled"), true);
+  assert.equal(os.isTerminalStatus("pending"), false);
+  assert.equal(os.isTerminalStatus("ready"), false);
+});
+
+test("app.js: seguimiento persistente, chip de estado y sondeo en vivo", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  // Usa el módulo puro de persistencia
+  assert.match(app, /from "\.\/order-state\.js"/);
+  assert.match(app, /writeLastOrder\(localStorage,/);
+  assert.match(app, /readLastOrder\(localStorage\)/);
+  assert.match(app, /clearLastOrder\(localStorage\)/);
+  // Al registrar el pedido se guarda con su estado
+  assert.match(app, /saveLastOrder\(\);\s*\n\s*if \(!isTerminalStatus\(lastOrder\.status\)\) startLiveTracking\(\);/);
+  // Vaciar el carrito y cambiar el carrito olvidan el pedido persistido
+  assert.match(app, /lastOrder = null;\s*\n\s*clearLastOrder\(localStorage\);/);
+  // Sondeo en vivo con tope: no consulta sin pestaña visible ni tras estado terminal
+  assert.match(app, /liveTimer = setInterval\(\(\) => \{/);
+  assert.match(app, /if \(document\.hidden\) return;/);
+  assert.match(app, /if \(isTerminalStatus\(res\.status\)\) stopLiveTracking\(\)/);
+  // 404 → se olvida el pedido (no insiste con el chip)
+  assert.match(app, /else if \(res\.notFound\)\{/);
+  // Chip de estado en el HTML y su pintado
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /<div class="order-chip" id="orderChip" hidden>/);
+  assert.match(html, /id="orderChipBtn"/);
+  assert.match(html, /id="chipCode"/);
+  assert.match(html, /id="chipState"/);
+  assert.match(app, /function renderOrderChip\(\)/);
+  assert.match(app, /chip\.hidden = !lastOrder \|\| !lastOrder\.shortCode \? true : false|if \(!lastOrder \|\| !lastOrder\.shortCode\)\{/);
+  assert.match(app, /\$\("#orderChipBtn"\)\?\.addEventListener\("click", openCart\)/);
+  // El drawer redirige el aria-live al chip: el bloque de estado ya no lo anuncia dos veces
+  assert.match(html, /<div class="order-status" id="orderStatus" hidden aria-live="polite">/);
+  // Al volver a la pestaña se refresca el estado
+  assert.match(app, /addEventListener\("visibilitychange", \(\) => \{\s*\n\s*if \(document\.hidden\) return;/);
+});
+
+test("sw.js precachea order-state.js (v11) y styles.css: chip del pedido", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes('"/order-state.js"'), "sw precachea order-state.js");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.order-chip\{position:fixed;left:0;right:0;bottom:0;/);
+  assert.match(css, /\.order-chip\[hidden\]\{display:none\}/);
+  assert.match(css, /\.order-chip button\{[^}]*min-height:44px/);
+  assert.match(css, /\.order-chip \.oc-state\[data-os="ready"\]\{background:var\(--green\)/);
+  assert.match(css, /\.sticky-order\.show ~ \.order-chip\{bottom:76px\}/);
+  assert.match(css, /\.os-note\{/);
+});
+
+/* ===== Panel del local: automatización, avisos, comanda, menú y métricas ===== */
+
+test("admin.html: secciones nuevas (auto-actualización, últimos 14 días, menú, comanda) sin inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const doc = await readFile(new URL("../admin.html", import.meta.url), "utf8");
+  assert.match(doc, /<span class="admin-live" id="liveState" data-state="off" role="status" aria-live="polite">Auto-actualización: apagada<\/span>/);
+  assert.match(doc, /<section id="daily" aria-labelledby="daily-t">/);
+  assert.match(doc, /<div class="admin-daily-bars" id="dailyBars" role="img" aria-label="Ventas por día"><\/div>/);
+  assert.match(doc, /<ol class="admin-top" id="topItems"><\/ol>/);
+  assert.match(doc, /<section id="menuAdmin" aria-labelledby="menuAdmin-t">/);
+  assert.match(doc, /<div id="menuList" class="menu-admin" aria-live="polite"><\/div>/);
+  assert.match(doc, /id="menuErr" role="alert" hidden/);
+  assert.doesNotMatch(doc, /style="|<style>/, "sigue sin estilos inline (CSP)");
+});
+
+test("admin.js: auto-refresco, aviso de pedido nuevo, inactividad y comanda", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../admin.js", import.meta.url), "utf8");
+  // Auto-refresco cada 25 s, pausado si la pestaña no es visible o hay carga en curso
+  assert.match(src, /const AUTO_MS = 25000;/);
+  assert.match(src, /const IDLE_MS = 20 \* 60 \* 1000;/);
+  assert.match(src, /autoTimer = setInterval\(\(\) => \{\s*\n\s*if \(document\.hidden\) return;/);
+  assert.match(src, /if \(loading\) return;/);
+  assert.match(src, /loadAll\(\{ silent: true \}\);/);
+  // Aviso de pedidos nuevos: sonido (WebAudio), título parpadeante y notificación
+  assert.match(src, /function chime\(\)/);
+  assert.match(src, /const Ctx = window\.AudioContext \|\| window\.webkitAudioContext;/);
+  assert.match(src, /const ctx = new Ctx\(\);/);
+  assert.match(src, /prefers-reduced-motion: reduce/);
+  assert.match(src, /document\.title = on \? `\$\{label\} · \$\{TITLE_BASE\}` : TITLE_BASE;/);
+  assert.match(src, /new Notification\(/);
+  assert.match(src, /function askNotifyOnce\(\)/);
+  assert.match(src, /NOTIFY_KEY/);
+  // La detección de "nuevo" compara pendientes contra los ya vistos, y solo
+  // cuando la lista trae TODOS los recibidos (sin filtro o filtro "pending")
+  assert.match(src, /const fresh = \[\.\.\.ids\]\.filter\(id => !seenPending\.has\(id\)\);/);
+  assert.match(src, /applyOrders\(orders\.orders \|\| \[\], \{ track: filter === "" \|\| filter === "pending" \}\);/);
+  assert.match(src, /admin-new/);
+  // Si llega una carga con otra en curso, se encola una sola vez
+  assert.match(src, /if \(loading\) \{ reloadQueued = true; return; \}/);
+  assert.match(src, /if \(reloadQueued\) \{ reloadQueued = false; loadAll\(\); \}/);
+  // Inactividad: cierre a los 20 min con aviso previo y reinicio con actividad
+  assert.match(src, /idleTimer = setTimeout\(\(\) => \{/);
+  assert.match(src, /logout\(\);\s*\n\s*\}, IDLE_MS\);/);
+  assert.match(src, /\["pointerdown", "keydown", "focusin", "scroll"\]\.forEach/);
+  // Impresión de comanda
+  assert.match(src, /function printComanda\(id\)/);
+  assert.match(src, /document\.body\.classList\.add\("printing"\)/);
+  assert.match(src, /addEventListener\("afterprint", cleanup\)/);
+  assert.match(src, /class="tab admin-act admin-act-print" data-print=/);
+  // Menú y métricas
+  assert.match(src, /api\("\/api\/admin\/menu"\)/);
+  assert.match(src, /function setMenuAvailable\(id, available\)/);
+  assert.match(src, /api\("\/api\/admin\/metrics\?daily=14"\)/);
+  assert.match(src, /function renderDaily\(d\)/);
+  assert.match(src, /admin-day-bar/);
+});
+
+test("styles.css: panel imprimible, disponibilidad y barras sin estilos inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /@media print\{/);
+  assert.match(css, /body\.printing \.admin-order\{display:none !important\}/);
+  assert.match(css, /body\.printing \.admin-order\.printing\{display:block !important/);
+  assert.match(css, /\.admin-live\{/);
+  assert.match(css, /\.admin-live\[data-state="off"\]::before\{background:var\(--faint\)/);
+  assert.match(css, /\.admin-order\.admin-new\{border-left-color:var\(--red\)/);
+  assert.match(css, /\.menu-admin-row\[data-available="0"\] button\{border-color:var\(--red-2\)/);
+  assert.match(css, /\.admin-day-bar\[data-w="100"\]\{--h:100\}/);
+  // El bloque de impresión es lo último (después del modo noche) y no usa #fff
+  const printIdx = css.indexOf("@media print{");
+  assert.ok(printIdx > css.indexOf(':root[data-theme="dark"]{'), "print después de los temas");
+  assert.equal(css.slice(printIdx).includes("#fff"), false, "print usa tokens, no #fff");
 });

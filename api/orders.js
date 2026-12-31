@@ -56,7 +56,10 @@ export async function fetch(request) {
     const created = await pgRpc("create_order", {
       p_name: order.name,
       p_notes: order.notes,
-      p_items: JSON.stringify(order.lines),
+      // Array real, NO JSON.stringify: p_items es jsonb y PostgREST guardaría
+      // el string como un escalar jsonb (doble codificación → el pedido se
+      // queda sin líneas visibles en el panel y en /api/order).
+      p_items: order.lines,
       p_total: order.total,
       p_pickup_note: order.pickupNote,
       p_payment_method: order.paymentMethod,

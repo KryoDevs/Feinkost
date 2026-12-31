@@ -20,6 +20,8 @@ export const RPC_ALLOWED = new Set([
   "submit_feedback",
   "mark_feedback_handled",
   "get_metrics",
+  "get_metrics_daily",
+  "set_menu_availability",
 ]);
 
 /** Modo memoria (solo dev/tests): FEINKOST_MEMORY=1 emula Supabase localmente. */

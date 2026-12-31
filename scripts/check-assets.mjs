@@ -229,13 +229,13 @@ if (existsSync(vercelPath)) {
 /* ---- Backend: funciones de la API y panel del local ---- */
 const apiFiles = [
   "api/menu.js", "api/orders.js", "api/order.js", "api/order-status.js", "api/feedback.js", "api/health.js",
-  "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js", "api/admin/feedback.js",
+  "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js", "api/admin/feedback.js", "api/admin/menu.js",
   "server/validate.js", "server/supabase.js", "server/admin.js", "server/http.js", "server/memory.js", "server/ratelimit.js",
-  "api-client.js", "theme.js", "theme-init.js", "admin.html", "admin.js",
+  "api-client.js", "theme.js", "theme-init.js", "admin.html", "admin.js", "order-state.js",
 ];
 for (const f of apiFiles) ok(existsSync(join(root, f)), `${f} (no existe)`);
 for (const f of ["api/menu.js", "api/orders.js", "api/order.js", "api/health.js", "api/order-status.js", "api/feedback.js",
-                 "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js", "api/admin/feedback.js"]) {
+                 "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js", "api/admin/feedback.js", "api/admin/menu.js"]) {
   const p = join(root, f);
   if (!existsSync(p)) continue;
   const src = readFileSync(p, "utf8");
@@ -266,5 +266,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `OK: ${htmlRefs.length} assets de HTML + ${cssRefs.length} de CSS + fotos, manifest, sitemap, sw, vercel.json y API (${apiFiles.length} archivos + 10 funciones) verificados.`
+  `OK: ${htmlRefs.length} assets de HTML + ${cssRefs.length} de CSS + fotos, manifest, sitemap, sw, vercel.json y API (${apiFiles.length} archivos + 11 funciones) verificados.`
 );

@@ -8,6 +8,7 @@
  */
 
 import { createOrder, getOrder, getMenu, newClientToken, cartToItems, sendFeedback } from "./api-client.js";
+import { readLastOrder, writeLastOrder, clearLastOrder, orderIdFromSearch, isTerminalStatus, orderTtlLabel } from "./order-state.js";
 import { setupTheme } from "./theme.js";
 export { THEME_KEY, THEME_META, normalizeTheme, resolvedTheme, nextTheme, applyTheme, setupTheme } from "./theme.js";
 
@@ -910,9 +911,10 @@ function refreshConfigPrice(){
 }
 
 /* ===== API de pedidos (con fallback a WhatsApp directo) ===== */
-let lastOrder = null; // {id, shortCode, total, createdAt}
+let lastOrder = null; // {id, shortCode, total, createdAt, status, pickupTime}
 let pendingToken = null; // clientToken estable mientras el carrito no cambie (idempotencia)
 let apiAvailable = null; // null = sin probar; true/false tras el primer intento
+let liveTimer = null; // sondeo del estado del pedido abierto (cada 20 s)
 
 /** El carrito cambió: el pedido ya registrado deja de corresponder a lo que
  *  se ve, así que se oculta el seguimiento (se volverá a registrar al enviar). */
@@ -920,7 +922,8 @@ function onCartMutated(){
   pendingToken = null; // carrito nuevo → nuevo token de idempotencia
   if (!lastOrder) return;
   lastOrder = null;
-  renderOrderStatus();
+  clearLastOrder(localStorage);
+  syncOrderStatus();
 }
 
 /** Pinta el bloque de estado del pedido dentro del drawer. */
@@ -938,7 +941,35 @@ function renderOrderStatus(){
     <div class="os-head"><b class="os-code">#${esc(lastOrder.shortCode || "")}</b>
       <span class="os-badge" data-os="${esc(lastOrder.status || "pending")}">${esc(ORDER_STATUS_LABEL[lastOrder.status] || "Recibido")}</span></div>
     <p class="os-msg" data-os-msg>${esc(ORDER_STATUS_MSG[lastOrder.status] || ORDER_STATUS_MSG.pending)}</p>
-    <p class="os-meta">Total <b>${fmt(lastOrder.total)}</b> · ${pt ? `Retiro <b>${esc(pt)}</b>` : "Retiro en el local"}</p>`;
+    <p class="os-meta">Total <b>${fmt(lastOrder.total)}</b> · ${pt ? `Retiro <b>${esc(pt)}</b>` : "Retiro en el local"}</p>
+    <p class="os-note">Guardamos tu pedido en este dispositivo durante ${esc(orderTtlLabel())} para que puedas ver su estado aunque cierres la página.</p>`;
+}
+
+/** Chip flotante con el estado del pedido (fuera del drawer, para no abrirlo). */
+function renderOrderChip(){
+  const chip = $("#orderChip");
+  if (!chip) return;
+  if (!lastOrder || !lastOrder.shortCode){
+    chip.hidden = true;
+    return;
+  }
+  chip.hidden = false;
+  setText($("#chipCode"), `#${lastOrder.shortCode}`);
+  const state = $("#chipState");
+  if (state){
+    const st = lastOrder.status || "pending";
+    if (state.dataset.os !== st) state.dataset.os = st;
+    setText(state, ORDER_STATUS_LABEL[st] || st);
+  }
+  const detail = $("#chipDetail");
+  if (detail){
+    const pt = pickupTimeLabel(lastOrder.pickupTime);
+    const txt = pt ? `Retiro ${pt}` : "";
+    detail.hidden = !txt;
+    setText(detail, txt);
+  }
+  const btn = $("#orderChipBtn");
+  if (btn) btn.setAttribute("aria-label", `Ver estado del pedido #${lastOrder.shortCode}: ${ORDER_STATUS_LABEL[lastOrder.status] || ""}`);
 }
 
 /** Pinta el estado actual de un pedido (usado por la consulta de seguimiento). */
@@ -974,14 +1005,94 @@ const ORDER_STATUS_MSG = {
   cancelled: "El local canceló este pedido. Escríbenos por WhatsApp si tienes dudas.",
 };
 
-/** Consulta el estado en el servidor y reintenta cada 20 s mientras el drawer está abierto. */
+/** Consulta el estado en el servidor. Se repite cada 20 s (drawer abierto o
+ *  chip visible) y al volver a la pestaña mientras el pedido siga abierto. */
 async function refreshOrderStatus(){
   if (!lastOrder || !lastOrder.id) return;
   const res = await getOrder(lastOrder.id);
   if (res.ok){
     apiAvailable = true;
+    // Completa el pedido local con lo que devuelve el servidor (p. ej. al
+    // volver por enlace ?order=<uuid> sin nada guardado en este dispositivo)
+    let dirty = false;
+    if (res.status && res.status !== lastOrder.status){ lastOrder.status = res.status; dirty = true; }
+    if (!lastOrder.shortCode && res.shortCode){ lastOrder.shortCode = res.shortCode; dirty = true; }
+    if (Number.isFinite(Number(res.total)) && Number(res.total) !== lastOrder.total){ lastOrder.total = Number(res.total); dirty = true; }
+    if (!lastOrder.pickupTime && res.pickupTime){ lastOrder.pickupTime = normalizePickupTime(res.pickupTime) || res.pickupTime; dirty = true; }
+    if (!lastOrder.createdAt && res.createdAt){ lastOrder.createdAt = res.createdAt; dirty = true; }
+    if (dirty){
+      saveLastOrder();
+      syncOrderStatus();
+    }
     paintOrderState(res);
+    renderOrderChip();
+    // Pedido cerrado (entregado o cancelado): ya no hace falta seguir consultando
+    if (isTerminalStatus(res.status)) stopLiveTracking();
+  } else if (res.notFound){
+    // El pedido ya no existe en el servidor: no insistir con el chip
+    forgetLastOrder();
   }
+}
+
+/** Guarda el pedido actual en localStorage (sobrevive recargas y cierres). */
+function saveLastOrder(){
+  if (!lastOrder || !lastOrder.id) return;
+  writeLastOrder(localStorage, {
+    id: lastOrder.id,
+    shortCode: lastOrder.shortCode || "",
+    total: lastOrder.total || 0,
+    createdAt: lastOrder.createdAt || null,
+    status: lastOrder.status || "pending",
+    pickupTime: lastOrder.pickupTime || null,
+    clientToken: lastOrder.clientToken || null,
+  });
+}
+
+/** Se olvida del pedido actual (en pantalla y en el almacenamiento). */
+function forgetLastOrder(){
+  lastOrder = null;
+  clearLastOrder(localStorage);
+  syncOrderStatus();
+  stopLiveTracking();
+}
+
+/** Refresca todo lo que pinta el estado del pedido (drawer + chip). */
+function syncOrderStatus(){
+  renderOrderStatus();
+  renderOrderChip();
+}
+
+/** Seguimiento en vivo: sondeo cada 20 s mientras haya un pedido abierto. */
+function startLiveTracking(){
+  if (liveTimer) return;
+  liveTimer = setInterval(() => {
+    if (document.hidden) return; // sin pestaña visible no se gasta red
+    if (!lastOrder || isTerminalStatus(lastOrder.status)) { stopLiveTracking(); return; }
+    refreshOrderStatus();
+  }, 20000);
+}
+function stopLiveTracking(){
+  if (liveTimer){ clearInterval(liveTimer); liveTimer = null; }
+}
+
+/** Recupera el pedido de la sesión anterior o el de la URL (?order=<uuid>).
+ *  El id del pedido es una capability: el enlace permite volver al seguimiento. */
+function restoreOrder(){
+  const fromUrl = orderIdFromSearch(location.search);
+  const saved = readLastOrder(localStorage);
+  if (fromUrl){
+    // Enlace directo: se recupera por id aunque no haya nada guardado
+    lastOrder = saved && saved.id === fromUrl
+      ? { ...saved }
+      : { id: fromUrl, shortCode: "", total: 0, createdAt: null, status: "pending", pickupTime: null, clientToken: null };
+  } else if (saved){
+    lastOrder = { ...saved };
+  } else {
+    return;
+  }
+  syncOrderStatus();
+  //Consulta inmediata (permite pintar el chip al instante) y seguimiento en vivo
+  refreshOrderStatus().then(() => { if (lastOrder && !isTerminalStatus(lastOrder.status)) startLiveTracking(); });
 }
 
 /** Antes de enviar por WhatsApp: registra el pedido en el servidor (API).
@@ -1005,8 +1116,11 @@ async function registerOrder(name, notes, pickupTime = null){
     lastOrder = {
       id: res.id, shortCode: res.shortCode, total: res.total,
       createdAt: res.createdAt, clientToken,
+      status: res.status || "pending",
       pickupTime: normalizePickupTime(res.pickupTime) || pt,
     };
+    saveLastOrder();
+    if (!isTerminalStatus(lastOrder.status)) startLiveTracking();
     return lastOrder;
   }
   if (res.unavailable){
@@ -1100,7 +1214,8 @@ function clearCart(){
   const prev = { ...cart };
   cart = {};
   lastOrder = null;
-  renderOrderStatus();
+  clearLastOrder(localStorage);
+  syncOrderStatus();
   saveCart();
   renderMenu();
   renderCart();
@@ -1117,7 +1232,6 @@ function clearCart(){
 }
 
 /* ===== Drawer del carrito: focus trap + restauración de foco ===== */
-let statusTimer = null;
 function openCart(){
   lastFocus = document.activeElement;
   syncPickupUI();
@@ -1127,10 +1241,9 @@ function openCart(){
   $("#scrim").classList.add("show");
   document.body.style.overflow = "hidden";
   $("#drawer").addEventListener("keydown", onDrawerKeydown);
-  clearInterval(statusTimer);
-  statusTimer = setInterval(() => {
-    if ($("#drawer").classList.contains("open")) refreshOrderStatus();
-  }, 20000);
+  // Al abrir el drawer, el estado se refresca en el acto; el sondeo en vivo
+  // (startLiveTracking) se encarga de mantenerlo al día cada 20 s.
+  if (lastOrder) refreshOrderStatus();
   const title = $("#dtitle");
   if (title){
     title.setAttribute("tabindex", "-1");
@@ -1685,6 +1798,8 @@ function init(){
 
   $("#openCart").onclick = openCart;
   $("#openCart2").onclick = openCart;
+  // El chip de estado abre el drawer (donde está el bloque completo)
+  $("#orderChipBtn")?.addEventListener("click", openCart);
   $("#closeCart").onclick = closeCart;
   $("#send").onclick = sendOrder;
   // Hora de retiro: radios "lo antes posible / hora específica"
@@ -1709,6 +1824,12 @@ function init(){
     });
   }
   restorePrefs();
+  restoreOrder();
+  // Al volver a la pestaña, actualizar el estado del pedido abierto
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    if (lastOrder && !isTerminalStatus(lastOrder.status)) refreshOrderStatus();
+  });
   // Scrim cierra el modal de configuración o el drawer (lo que esté abierto)
   $("#scrim").onclick = () => {
     if ($("#config").classList.contains("open")) closeConfig();
