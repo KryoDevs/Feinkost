@@ -6,7 +6,7 @@
 import { pgRpc, supaConfigured } from "../../server/supabase.js";
 import { requireAdmin } from "../../server/admin.js";
 import { isUuid } from "../../server/validate.js";
-import { jsonResponse } from "../../server/http.js";
+import { jsonResponse, readJson } from "../../server/http.js";
 
 export const config = { runtime: "nodejs" };
 
@@ -18,8 +18,10 @@ export async function fetch(request) {
   if (!auth.ok) return jsonResponse(401, { error: "unauthorized", message: "Necesitas iniciar sesión de administración." });
   if (!supaConfigured()) return jsonResponse(503, { error: "not_configured" });
 
-  let body;
-  try { body = await request.json(); } catch { return jsonResponse(400, { error: "invalid_json" }); }
+  const parsed = await readJson(request, 4096);
+  if (parsed.tooLarge) return jsonResponse(413, { error: "payload_too_large" });
+  if (parsed.invalid) return jsonResponse(400, { error: "invalid_json" });
+  const body = parsed.value;
   const id = body && body.id;
   const status = body && body.status;
   if (!isUuid(id)) return jsonResponse(400, { error: "invalid_id", message: "Id de pedido inválido." });

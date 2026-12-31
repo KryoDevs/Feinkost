@@ -35,10 +35,16 @@ const ACTION_LABEL = {
 let token = null;
 let filter = "";
 
-/* ---------- Sesión ---------- */
+/* ---------- Sesión ----------
+ * Se guarda en sessionStorage (no en localStorage): caduca al cerrar la
+ * pestaña y no queda en el perfil del navegador. */
+const storage = () => {
+  try { return window.sessionStorage; } catch { return null; }
+};
 function loadSession() {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const st = storage();
+    const raw = st && st.getItem(SESSION_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw);
     if (!s.access_token || !s.expires_at || Date.now() > s.expires_at * 1000 - 60000) return null;
@@ -46,18 +52,26 @@ function loadSession() {
   } catch { return null; }
 }
 function saveSession(s) {
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch {}
+  try { storage()?.setItem(SESSION_KEY, JSON.stringify(s)); } catch {}
 }
 function clearSession() {
-  try { localStorage.removeItem(SESSION_KEY); } catch {}
+  try { storage()?.removeItem(SESSION_KEY); } catch {}
 }
 
 async function login(email, password) {
-  const res = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: SB_ANON, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 10000);
+  let res;
+  try {
+    res = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: SB_ANON, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+      signal: ctrl.signal,
+    });
+  } catch {
+    throw new Error("No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.");
+  } finally { clearTimeout(t); }
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.access_token) {
     throw new Error("Correo o contraseña incorrectos.");
@@ -66,10 +80,18 @@ async function login(email, password) {
 }
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    ...opts,
-    headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}`, Accept: "application/json" },
-  });
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 10000);
+  let res;
+  try {
+    res = await fetch(path, {
+      ...opts,
+      headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}`, Accept: "application/json" },
+      signal: ctrl.signal,
+    });
+  } catch {
+    throw new Error("El servidor no respondió. Inténtalo de nuevo.");
+  } finally { clearTimeout(t); }
   const data = await res.json().catch(() => null);
   if (res.status === 401) { logout(); throw new Error("Tu sesión expiró. Vuelve a entrar."); }
   if (!res.ok || (data && data.ok === false)) {
@@ -256,7 +278,7 @@ function init() {
       token = null;
       err.textContent = ex.message || "No se pudo entrar.";
       err.hidden = false;
-      try { localStorage.removeItem(SESSION_KEY); } catch {}
+      clearSession();
     } finally {
       btn.disabled = false;
       btn.textContent = "Entrar al panel";

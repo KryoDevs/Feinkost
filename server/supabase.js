@@ -12,6 +12,19 @@ const env = () => ({
   key: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
 });
 
+/** RPC que la API puede invocar (lista cerrada; evita llamadas arbitrarias). */
+export const RPC_ALLOWED = new Set([
+  "create_order",
+  "update_order_status",
+  "get_order_public",
+  "bump_rate_limit",
+  "bump_metric",
+  "prune_rate_limits",
+  "submit_feedback",
+  "mark_feedback_handled",
+  "get_metrics",
+]);
+
 /** Modo memoria (solo dev/tests): FEINKOST_MEMORY=1 emula Supabase localmente. */
 export const memoryMode = () => process.env.FEINKOST_MEMORY === "1";
 
@@ -59,6 +72,7 @@ export async function pgGet(path, { headers = {}, timeoutMs = 8000 } = {}) {
  * como {ok:false, error, message} desde la propia función (no como excepción).
  */
 export async function pgRpc(fn, body, { timeoutMs = 8000 } = {}) {
+  if (!RPC_ALLOWED.has(fn)) throw new Error(`RPC no permitida: ${fn}`);
   if (memoryMode()) {
     const { memRpc } = await memory();
     return memRpc(fn, body);

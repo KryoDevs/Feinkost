@@ -5,7 +5,7 @@
  */
 import { pgGet, pgRpc, supaConfigured } from "../../server/supabase.js";
 import { requireAdmin } from "../../server/admin.js";
-import { jsonResponse } from "../../server/http.js";
+import { jsonResponse, readJson } from "../../server/http.js";
 import { isUuid } from "../../server/validate.js";
 
 export const config = { runtime: "nodejs" };
@@ -26,10 +26,16 @@ export async function fetch(request) {
   if (!supaConfigured()) return jsonResponse(503, { error: "not_configured" });
 
   if (request.method === "POST") {
-    let body;
-    try { body = await request.json(); } catch { return jsonResponse(400, { error: "invalid_json" }); }
+    const parsed = await readJson(request, 4096);
+    if (parsed.tooLarge) return jsonResponse(413, { error: "payload_too_large" });
+    if (parsed.invalid) return jsonResponse(400, { error: "invalid_json" });
+    const body = parsed.value;
     const id = body && body.id;
-    const handled = body && body.handled !== false;
+    // Solo un booleano real marca el mensaje: "false", 0 o null no deben darlo por atendido
+    if (body == null || typeof body.handled !== "boolean") {
+      return jsonResponse(422, { error: "invalid_handled", message: "Indica handled: true o false." });
+    }
+    const handled = body.handled;
     if (!isUuid(id)) return jsonResponse(400, { error: "invalid_id", message: "Falta o es inválido el id del mensaje." });
     try {
       const res = await pgRpc("mark_feedback_handled", { p_id: id, p_handled: handled });

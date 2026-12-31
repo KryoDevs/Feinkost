@@ -1475,12 +1475,81 @@ function setupFeedback(){
   form.addEventListener("submit", e => { e.preventDefault(); submitFeedback(); });
 }
 
+/* ===== Movimiento y detalle visual =====
+ * Sin librerías: barra de progreso de lectura, cabecera con sombra al bajar,
+ * aparición de secciones al entrar en pantalla (IntersectionObserver) y un
+ * contador que sube en el precio del destacado. Todo es opcional: si algo no
+ * existe o no hay soporte, la página se comporta igual. */
+function setupMotion(){
+  const reduce = () => (window.matchMedia ? window.matchMedia("(prefers-reduced-motion:reduce)").matches : false);
+
+  // Barra de progreso de lectura (3px arriba, se llena con el scroll)
+  const bar = $("#scrollProgress");
+  const top = document.querySelector(".top");
+  if (bar || top){
+    let ticking = false;
+    const paint = () => {
+      ticking = false;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const y = Math.min(Math.max(scrollY, 0), Math.max(max, 1));
+      if (bar) bar.style.transform = `scaleX(${max > 0 ? y / max : 0})`;
+      if (top) top.classList.toggle("scrolled", scrollY > 6);
+    };
+    addEventListener("scroll", () => {
+      if (!ticking){ ticking = true; requestAnimationFrame(paint); }
+    }, { passive: true });
+    paint();
+  }
+
+  // Aparición de secciones al entrar en pantalla. Solo se marca (.reveal) lo
+  // que está por debajo del pliegue y con movimiento permitido: lo que ya se ve
+  // o quien pidió menos movimiento no ve ningún salto.
+  const marks = document.querySelectorAll("#menu, #ubicacion, #contacto, #feedback, .feature");
+  if (marks.length && "IntersectionObserver" in window && !reduce()){
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries){
+        if (e.isIntersecting){ e.target.classList.add("is-in"); io.unobserve(e.target); }
+      }
+    }, { threshold: 0.1, rootMargin: "0px 0px -8% 0px" });
+    const fold = innerHeight * 0.88;
+    marks.forEach(el => {
+      if (el.getBoundingClientRect().top < fold) return; // ya visible: sin animación
+      el.classList.add("reveal");
+      io.observe(el);
+    });
+  }
+
+  // El precio del destacado cuenta de 0 al valor real (una sola vez)
+  const priceEl = document.querySelector(".price-big");
+  const target = priceEl ? Number((priceEl.textContent || "").replace(/[^\d]/g, "")) : 0;
+  if (priceEl && target > 0 && !reduce() && "IntersectionObserver" in window){
+    const shown = new Intl.NumberFormat("es-CL").format;
+    let done = false;
+    const io = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting) || done) return;
+      done = true;
+      io.disconnect();
+      const t0 = performance.now();
+      const step = now => {
+        const k = Math.min((now - t0) / 700, 1);
+        const eased = 1 - Math.pow(1 - k, 3);
+        priceEl.textContent = "$" + shown(Math.round(target * eased));
+        if (k < 1) requestAnimationFrame(step);
+        else priceEl.textContent = "$" + shown(target);
+      };
+      requestAnimationFrame(step);
+    }, { threshold: 0.5 });
+    io.observe(priceEl);
+  }
+}
+
 /* ===== Init ===== */
 function init(){
   setupTheme();
   setupFeedback();
   renderSiteInfo();
   setupScrollSpy();
+  setupMotion();
   setInterval(renderOpenStatus, 60000);
 
   // Catálogo desde la API (BD). Si falla o tarda, se queda CATS local.

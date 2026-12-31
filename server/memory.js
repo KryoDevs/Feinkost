@@ -72,6 +72,34 @@ export function memGet(path) {
 
 const shortCode = id => id.slice(0, 6).toUpperCase();
 
+/** Emula public.get_metrics(): agregados calculados en "SQL" (en memoria). */
+function memMetrics() {
+  const orders = mem.orders;
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const byStatus = {};
+  let revenue = 0, today = 0, todayRevenue = 0;
+  for (const o of orders) {
+    byStatus[o.status] = (byStatus[o.status] || 0) + 1;
+    if (o.status !== "cancelled") {
+      revenue += Number(o.total) || 0;
+      if (new Date(o.created_at) >= startOfDay) todayRevenue += Number(o.total) || 0;
+    }
+    if (new Date(o.created_at) >= startOfDay) today += 1;
+  }
+  const byKind = {};
+  let pending = 0;
+  for (const f of mem.feedback) {
+    byKind[f.kind] = (byKind[f.kind] || 0) + 1;
+    if (!f.handled) pending += 1;
+  }
+  return {
+    orders: { total: orders.length, byStatus, revenueCLP: revenue, today, todayRevenueCLP: todayRevenue },
+    feedback: { total: mem.feedback.length, pending, byKind },
+    counters: Object.fromEntries(mem.counters.entries()),
+  };
+}
+
 /** Emula las funciones SQL (create_order, update_order_status, bump_*). */
 export function memRpc(fn, body = {}) {
   switch (fn) {
@@ -140,6 +168,10 @@ export function memRpc(fn, body = {}) {
       f.handled = body.p_handled !== false;
       return { ok: true, id: f.id, handled: f.handled };
     }
+    case "get_metrics":
+      return memMetrics();
+    case "prune_rate_limits":
+      return null;
     default:
       throw new Error(`RPC no soportada en memoria: ${fn}`);
   }

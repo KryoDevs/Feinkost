@@ -1,0 +1,20 @@
+# Archivos que NO se suben al despliegue ni quedan públicos en el dominio.
+# Solo se sirve lo que el sitio necesita: HTML, CSS, JS del cliente, fotos,
+# fuentes, iconos, manifest, robots/sitemap y las funciones de api/.
+# (El backend en server/ se importa desde api/, así que SÍ se sube.)
+
+# Código y artefactos que no son del sitio
+tests/
+scripts/
+.github/
+*.md
+LICENSE.md
+package.json
+package-lock.json
+.env
+.env.*
+.gitignore
+.vercelignore
+
+# Pesos muertos
+api/**/*.test.js

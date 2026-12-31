@@ -10,7 +10,7 @@
  */
 import { validateFeedback } from "../server/validate.js";
 import { pgRpc, supaConfigured } from "../server/supabase.js";
-import { jsonResponse } from "../server/http.js";
+import { jsonResponse, readJson } from "../server/http.js";
 import { rateLimit } from "../server/ratelimit.js";
 
 export const config = { runtime: "nodejs" };
@@ -21,19 +21,20 @@ export async function fetch(request) {
   if (request.method !== "POST") {
     return jsonResponse(405, { error: "method_not_allowed", message: "Usa POST." }, { Allow: "POST" });
   }
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse(400, { error: "invalid_json", message: "El cuerpo no es JSON válido." });
-  }
-
   const limited = await rateLimit(request, RATE);
   if (!limited.ok) {
     return jsonResponse(429,
       { error: "rate_limited", message: "Demasiados mensajes seguidos. Espera unos minutos." },
       { "Retry-After": String(limited.retryAfter || 300) });
   }
+  const parsed = await readJson(request);
+  if (parsed.tooLarge) {
+    return jsonResponse(413, { error: "payload_too_large", message: "El mensaje es demasiado grande." });
+  }
+  if (parsed.invalid) {
+    return jsonResponse(400, { error: "invalid_json", message: "El cuerpo no es JSON válido." });
+  }
+  const body = parsed.value;
 
   const result = validateFeedback(body);
   if (!result.ok) return jsonResponse(422, { error: result.error, message: result.message });

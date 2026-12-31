@@ -3,7 +3,7 @@
  * Verifica configuración y, si está configurada, la conectividad con Postgres.
  * Devuelve 200 si todo está operativo, 503 si algo crítico falla.
  */
-import { pgGet, supaConfigured } from "../server/supabase.js";
+import { pgGet, pgRpc, supaConfigured } from "../server/supabase.js";
 import { jsonResponse } from "../server/http.js";
 import { CATS } from "../app.js";
 
@@ -18,6 +18,7 @@ export async function fetch(request) {
     db: supaConfigured() ? "unknown" : "not_configured",
     menuSnapshot: CATS.length > 0 ? "ok" : "missing",
     feedback: supaConfigured() ? "unknown" : "not_configured",
+    metrics: supaConfigured() ? "unknown" : "not_configured",
   };
   if (supaConfigured()) {
     const started = Date.now();
@@ -26,6 +27,9 @@ export async function fetch(request) {
       checks.db = "ok";
       await pgGet("feedback?select=id&limit=1", { timeoutMs: 2500 });
       checks.feedback = "ok";
+      // La RPC de agregados del panel (get_metrics) debe existir y responder
+      await pgRpc("get_metrics", {}, { timeoutMs: 2500 });
+      checks.metrics = "ok";
       checks.dbLatencyMs = Date.now() - started;
     } catch {
       checks.db = "error";

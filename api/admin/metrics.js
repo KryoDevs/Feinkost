@@ -1,44 +1,45 @@
 /**
  * GET /api/admin/metrics — métricas de negocio (JSON) o formato Prometheus
  * con ?format=prom. Requiere admin (X-Admin-Token o sesión Supabase Auth).
+ *
+ * Los agregados se calculan en Postgres con la RPC get_metrics(): así la
+ * función no trae todas las filas de orders/feedback en cada petición.
  */
-import { pgGet, supaConfigured } from "../../server/supabase.js";
+import { pgRpc, supaConfigured } from "../../server/supabase.js";
 import { requireAdmin } from "../../server/admin.js";
 import { jsonResponse } from "../../server/http.js";
 
 export const config = { runtime: "nodejs" };
 
-export async function buildMetrics() {
-  const out = {
-    generatedAt: new Date().toISOString(),
-    counters: {},
-    orders: { total: 0, byStatus: {}, revenueCLP: 0, today: 0, todayRevenueCLP: 0 },
-    feedback: { total: 0, pending: 0, byKind: {} },
-  };
-  if (!supaConfigured()) return out;
-  const [counters, orders, feedback] = await Promise.all([
-    pgGet("metrics_counters?select=name,value"),
-    pgGet("orders?select=status,total,created_at"),
-    pgGet("feedback?select=kind,handled").catch(() => []),
-  ]);
-  for (const c of counters || []) out.counters[c.name] = Number(c.value);
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
-  for (const o of orders || []) {
-    out.orders.total += 1;
-    out.orders.byStatus[o.status] = (out.orders.byStatus[o.status] || 0) + 1;
-    if (o.status !== "cancelled") out.orders.revenueCLP += Number(o.total) || 0;
-    if (new Date(o.created_at) >= startOfDay) {
-      out.orders.today += 1;
-      if (o.status !== "cancelled") out.orders.todayRevenueCLP += Number(o.total) || 0;
-    }
-  }
-  for (const f of feedback || []) {
-    out.feedback.total += 1;
-    out.feedback.byKind[f.kind] = (out.feedback.byKind[f.kind] || 0) + 1;
-    if (!f.handled) out.feedback.pending += 1;
-  }
+const emptyMetrics = () => ({
+  counters: {},
+  orders: { total: 0, byStatus: {}, revenueCLP: 0, today: 0, todayRevenueCLP: 0 },
+  feedback: { total: 0, pending: 0, byKind: {} },
+});
+
+/** Normaliza la respuesta de get_metrics() con los tipos y valores por defecto. */
+export function normalizeMetrics(raw) {
+  const out = emptyMetrics();
+  if (!raw || typeof raw !== "object") return out;
+  const o = raw.orders || {};
+  out.orders.total = Number(o.total) || 0;
+  out.orders.today = Number(o.today) || 0;
+  out.orders.revenueCLP = Number(o.revenueCLP) || 0;
+  out.orders.todayRevenueCLP = Number(o.todayRevenueCLP) || 0;
+  for (const [k, v] of Object.entries(o.byStatus || {})) out.orders.byStatus[k] = Number(v) || 0;
+  const f = raw.feedback || {};
+  out.feedback.total = Number(f.total) || 0;
+  out.feedback.pending = Number(f.pending) || 0;
+  for (const [k, v] of Object.entries(f.byKind || {})) out.feedback.byKind[k] = Number(v) || 0;
+  for (const [k, v] of Object.entries(raw.counters || {})) out.counters[k] = Number(v) || 0;
   return out;
+}
+
+export async function buildMetrics() {
+  const base = { generatedAt: new Date().toISOString(), ...emptyMetrics() };
+  if (!supaConfigured()) return base;
+  const raw = await pgRpc("get_metrics", {});
+  return { ...base, ...normalizeMetrics(raw) };
 }
 
 function toPrometheus(m) {

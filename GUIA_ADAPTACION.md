@@ -69,6 +69,8 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 ### 2.6 Configuración de producción
 
 - `vercel.json`: buildCommand `echo`, outputDirectory `"."`, cabeceras. La CSP ya permite `wa.me`; si agregas scripts externos (analítica, mapas embebidos, fuentes), **actualiza la CSP** o no cargarán.
+- `.vercelignore`: deja fuera del despliegue `tests/`, `scripts/`, `.github/`, `*.md`, `package.json` y `.env*`. Si agregas un directorio nuevo con archivos que el sitio sí necesita, comprueba que no quede excluido.
+- Supabase: desactiva el registro público (Authentication → Providers → Email → Disable sign up) y deja `EXECUTE` de las RPC solo para `service_role` (ver `security_hardening_rpc` en el README).
 - Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v9`).
 - `manifest.webmanifest`: `name`, `short_name`, `description`, colores, `id`, `shortcuts`.
 - Borra las variables/archivos que no uses (no hay `.env`).
