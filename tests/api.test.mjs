@@ -612,3 +612,138 @@ test("POST /api/orders acepta un armado válido y recalcula el total con sus ing
   assert.equal(r.data.total, 7600);
   assert.equal(r.data.shortCode.length, 6);
 });
+
+/* ===== Publicación de la carta: estado (deriva) y sync desde el panel ===== */
+
+test("admin menu ?check=1: requiere admin y compara la BD con el catálogo del sitio", async () => {
+  const noAuth = await call(adminMenu, "/api/admin/menu?check=1");
+  assert.equal(noAuth.status, 401);
+  const r = await call(adminMenu, "/api/admin/menu?check=1", { headers: ADMIN });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.inSync, true);
+  assert.deepEqual(r.data.counts, { categories: CATS.length, items: CATS.flatMap(c => c.items).length, options: r.data.dbCounts.options });
+  assert.equal(r.data.dbCounts.categories, r.data.counts.categories);
+  assert.equal(r.data.dbCounts.items, r.data.counts.items);
+});
+
+test("admin menu: un plato agotado en caliente NO cuenta como deriva", async () => {
+  const off = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { id: "r2", available: false } });
+  assert.equal(off.status, 200);
+  const chk = await call(adminMenu, "/api/admin/menu?check=1", { headers: ADMIN });
+  assert.equal(chk.data.inSync, true, "agotar un plato es operación, no desincronización");
+  assert.deepEqual(chk.data.drift.items.changed, []);
+  await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { id: "r2", available: true } });
+});
+
+test("admin menu: publicar la carta (action sync) es idempotente y conserva agotados", async () => {
+  // Agotar un plato y publicar: la publicación no lo vuelve a habilitar
+  await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { id: "r3", available: false } });
+  const first = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { action: "sync" } });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.equal(first.data.ok, true);
+  assert.equal(first.data.inSync, true);
+  assert.equal(first.data.counts.items, CATS.flatMap(c => c.items).length);
+  const menu = await call(menuHandler, "/api/menu");
+  const r3 = menu.data.menu.flatMap(c => c.items).find(i => i.id === "r3");
+  assert.equal(r3.available, false, "publicar no revierte los agotados del panel");
+  // El catálogo sigue completo y con las reglas build intactas
+  const tal = menu.data.menu.find(c => c.k === "tal");
+  assert.ok(tal && tal.items.length === 3);
+  assert.ok(tal.items.every(i => i.build && i.build.min >= 1));
+  // Segunda publicación: ya está al día → changed false
+  const again = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { action: "sync" } });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.changed, false);
+  // Rehabilitar r3 y verificar que vuelve a estar disponible
+  await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { id: "r3", available: true } });
+});
+
+test("admin menu: sync valida force y requiere admin", async () => {
+  const noAuth = await call(adminMenu, "/api/admin/menu", { method: "POST", body: { action: "sync" } });
+  assert.equal(noAuth.status, 401);
+  const badForce = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { action: "sync", force: "si" } });
+  assert.equal(badForce.status, 422);
+  assert.equal(badForce.data.error, "invalid_force");
+});
+
+test("GET /api/menu responde ETag estable y 304 con If-None-Match", async () => {
+  const r1 = await call(menuHandler, "/api/menu");
+  assert.equal(r1.status, 200);
+  const etag = r1.headers.get("etag");
+  assert.match(etag, /^"m[0-9a-f]+"$/);
+  // Mismo catálogo → mismo ETag
+  const r2 = await call(menuHandler, "/api/menu");
+  assert.equal(r2.headers.get("etag"), etag);
+  // Con If-None-Match → 304 sin cuerpo
+  const res304 = await menuHandler(new Request("https://feinkost.vercel.app/api/menu", {
+    headers: { "If-None-Match": etag },
+  }));
+  assert.equal(res304.status, 304);
+  assert.equal(await res304.text(), "");
+  assert.equal(res304.headers.get("etag"), etag);
+  // Otro ETag → 200 con la carta
+  const r200 = await call(menuHandler, "/api/menu", { headers: { "If-None-Match": '"otro"' } });
+  assert.equal(r200.status, 200);
+  assert.ok(r200.data.menu.length > 0);
+  // HEAD no trae cuerpo
+  const head = await menuHandler(new Request("https://feinkost.vercel.app/api/menu", { method: "HEAD" }));
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  assert.equal(head.headers.get("etag"), etag);
+});
+
+/* ===== Publicador: protección anti-borrado y force ===== */
+
+test("publishMenu sin force no reescribe si ya está en sincronía; con force sí", async () => {
+  const { publishMenu } = await import("../server/menu-sync.js");
+  const total = CATS.flatMap(c => c.items).length;
+  const quiet = await publishMenu();
+  assert.equal(quiet.ok, true);
+  assert.equal(quiet.changed, false, "sin cambios no se escribe de nuevo");
+  assert.equal(quiet.counts.items, total);
+  const forced = await publishMenu({ force: true });
+  assert.equal(forced.ok, true);
+  assert.equal(forced.changed, true, "force reemplaza aunque coincida");
+  assert.equal(forced.counts.items, total);
+  // Tras el reemplazo forzado la carta sigue completa y en sincronía
+  const chk = await call(adminMenu, "/api/admin/menu?check=1", { headers: ADMIN });
+  assert.equal(chk.data.inSync, true);
+  assert.equal(chk.data.dbCounts.items, total);
+});
+
+test("la RPC sync_menu_catalog se niega a vaciar la carta salvo force (anti-borrado)", async () => {
+  const { memRpc, mem } = await import("../server/memory.js");
+  const total = CATS.flatMap(c => c.items).length;
+  const tiny = memRpc("sync_menu_catalog", {
+    p_categories: [{ key: "tal", name: "x", position: 0 }],
+    p_items: [{ id: "zz", category_key: "tal", name: "x", price: 1 }],
+    p_options: [],
+  });
+  assert.equal(tiny.ok, false);
+  assert.equal(tiny.error, "would_shrink");
+  assert.match(tiny.message, /1 platos/);
+  assert.equal(mem.items.length, total, "la carta publicada quedó intacta");
+  // Con p_force el reemplazo es intencional
+  const forced = memRpc("sync_menu_catalog", {
+    p_categories: [{ key: "tal", name: "x", position: 0 }],
+    p_items: [{ id: "zz", category_key: "tal", name: "x", price: 1 }],
+    p_options: [],
+    p_force: true,
+  });
+  assert.equal(forced.ok, true);
+  assert.equal(mem.items.length, 1);
+  // y se puede volver a publicar la carta completa
+  const back = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { action: "sync" } });
+  assert.equal(back.status, 200, JSON.stringify(back.data));
+  assert.equal(back.data.counts.items, total);
+});
+
+test("syncErrorStatus: would_shrink es 409, no_configured 503 y el resto 500", async () => {
+  const mod = await import("../api/admin/menu.js");
+  assert.equal(typeof mod.syncErrorStatus, "function");
+  assert.equal(mod.syncErrorStatus("would_shrink"), 409);
+  assert.equal(mod.syncErrorStatus("not_configured"), 503);
+  assert.equal(mod.syncErrorStatus("sync_failed"), 500);
+  assert.equal(mod.syncErrorStatus(undefined), 500);
+});

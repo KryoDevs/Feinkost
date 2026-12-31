@@ -428,7 +428,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v12"/);
+  assert.match(sw, /const VERSION = "v13"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -1067,7 +1067,7 @@ test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la 
   assert.match(adminJs, /import \{ setupTheme \} from "\.\/theme\.js"/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/theme-init.js"') && sw.includes('"/theme.js"'), "sw precachea el tema");
-  assert.match(sw, /const VERSION = "v12"/);
+  assert.match(sw, /const VERSION = "v13"/);
 });
 
 test("feedback: validación del cliente coherente con el servidor", async () => {
@@ -1356,7 +1356,7 @@ test("app.js: seguimiento persistente, chip de estado y sondeo en vivo", async (
   assert.match(app, /addEventListener\("visibilitychange", \(\) => \{\s*\n\s*if \(document\.hidden\) return;/);
 });
 
-test("sw.js precachea order-state.js (v12) y styles.css: chip del pedido", async () => {
+test("sw.js precachea order-state.js (v13) y styles.css: chip del pedido", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/order-state.js"'), "sw precachea order-state.js");
@@ -1554,4 +1554,97 @@ test("el carrito suma armados repetidos por línea y los totales cuadran", () =>
   const other = { ...cart, "myroll|clasico|pepino,lechuga": 1 };
   assert.equal(computeTotals(other).n, 4);
   assert.equal(computeTotals(other).t, 16200 + 4400 + 4500);
+});
+
+/* ===== Publicación de la carta en el cliente: ETag, caché local y revalidación ===== */
+import {
+  parseMenuCache, menuChanged, catalogEtag,
+} from "../app.js";
+
+test("parseMenuCache valida la copia local del menú (y descarta basura)", () => {
+  const good = { menu: [{ k: "tal", n: "Arma el tuyo", items: [{ id: "myroll", n: "Arma tu roll", p: 3900 }] }], etag: '"mabc"' };
+  const c = parseMenuCache(JSON.stringify(good));
+  assert.equal(c.menu.length, 1);
+  assert.equal(c.etag, '"mabc"');
+  assert.equal(c.menu[0].items[0].id, "myroll");
+  // Sin etag: se acepta la carta, etag vacío
+  assert.equal(parseMenuCache({ menu: good.menu }).etag, "");
+  // Basura y formas inválidas → null
+  assert.equal(parseMenuCache(null), null);
+  assert.equal(parseMenuCache(""), null);
+  assert.equal(parseMenuCache("{no es json"), null);
+  assert.equal(parseMenuCache({ menu: [] }), null);
+  assert.equal(parseMenuCache({ menu: [{ k: "x" }] }), null, "categoría sin items");
+  assert.equal(parseMenuCache({ menu: [{ n: "sin k", items: [{ id: "a" }] }] }), null, "categoría sin k");
+  assert.equal(parseMenuCache({ menu: [{ k: "x", items: [] }] }), null, "categoría vacía");
+});
+
+test("menuChanged: un ETag nuevo (o ausente) obliga a repintar; el mismo no", () => {
+  assert.equal(menuChanged('"ma"', '"ma"'), false);
+  assert.equal(menuChanged('"ma"', '"mb"'), true);
+  assert.equal(menuChanged("", '"mb"'), true);
+  assert.equal(menuChanged('"ma"', ""), true, "sin ETag nuevo no se puede confiar en que sea igual");
+});
+
+test("catalogEtag es estable para el mismo catálogo y cambia si hay un precio distinto", () => {
+  const a = catalogEtag(CATS);
+  const b = catalogEtag(JSON.parse(JSON.stringify(CATS)));
+  assert.equal(a, b, "misma carta → mismo ETag");
+  assert.match(a, /^"m[0-9a-f]+"$/);
+  const tweak = JSON.parse(JSON.stringify(CATS));
+  tweak[0].items[0].p += 1;
+  assert.notEqual(catalogEtag(tweak), a, "un precio distinto cambia el ETag");
+  // también cambia si se quita una categoría
+  assert.notEqual(catalogEtag(CATS.slice(1)), a);
+});
+
+test("el menú del cliente se pinta desde la caché local y se revalida con If-None-Match", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
+  // Caché local con su clave y saneamiento
+  assert.match(app, /const STORE_MENU = "feinkost\.menu\.v1"/);
+  assert.match(app, /parseMenuCache\(localStorage\.getItem\(STORE_MENU\)\)/);
+  assert.match(app, /localStorage\.setItem\(STORE_MENU, JSON\.stringify\(\{ menu: res\.menu, etag: menuEtag \}\)\)/);
+  // Revalidación: ETag guardado → If-None-Match → 304 no repinta; cambio sí
+  assert.match(app, /getMenu\(\{ etag: menuEtag \}\)/);
+  assert.match(app, /if \(res\.notModified\)\{ apiAvailable = true; return; \}/);
+  assert.match(app, /const changed = menuChanged\(menuEtag, res\.etag\);/);
+  assert.match(app, /if \(changed\)\{\s*\n\s*renderTabs\(\);/);
+  // Al volver a la pestaña se revalida la carta (además del estado abierto)
+  assert.match(app, /window\.addEventListener\("focus", refreshMenu\)/);
+  // El cliente manda If-None-Match y entiende el 304 sin cuerpo
+  assert.match(client, /headers: etag \? \{ "If-None-Match": etag \} : \{\}/);
+  assert.match(client, /if \(res\.status === 304\) return \{ ok: false, status: 304, data: null, notModified: true \}/);
+  assert.match(client, /return \{ \.\.\.r\.data, etag: r\.etag \|\| null \}/);
+});
+
+test("admin: bloque de publicación de la carta (HTML, JS y CSS) sin estilos inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../admin.html", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(html, /<div class="menu-sync" id="menuSync">/);
+  assert.match(html, /id="menuSyncTitle"/);
+  assert.match(html, /id="menuSyncMeta"/);
+  assert.match(html, /id="menuCheck"/);
+  assert.match(html, /id="menuPublish"/);
+  assert.doesNotMatch(html, /style="/);
+  // Estado + publicación + listeners
+  assert.match(js, /async function loadMenuStatus\(\)/);
+  assert.match(js, /const st = await api\("\/api\/admin\/menu\?check=1"\)/);
+  assert.match(js, /function renderMenuSync\(st\)/);
+  assert.match(js, /async function publishMenuNow\(\)/);
+  assert.match(js, /body: JSON\.stringify\(\{ action: "sync" \}\)/);
+  assert.match(js, /if \(publish\) publish\.disabled = inSync/);
+  assert.match(js, /\$\("#menuPublish"\)\?\.addEventListener\("click", \(\) => publishMenuNow\(\)\)/);
+  assert.match(js, /\$\("#menuCheck"\)\?\.addEventListener\("click"/);
+  // El listado del menú refresca también el estado de la carta
+  assert.match(js, /renderMenuAdmin\(res\.items \|\| \[\]\);\s*\n\s*loadMenuStatus\(\);/);
+  // Estilos del bloque (tokens, sin colores fijos nuevos)
+  assert.match(css, /\.menu-sync\{/);
+  assert.match(css, /\.menu-sync\[data-state="drift"\]\{/);
+  assert.match(css, /\.menu-sync\[data-state="error"\]\{/);
+  const printIdx = css.indexOf("@media print{");
+  assert.ok(printIdx > css.indexOf(".menu-sync{"), "el bloque va antes de la impresión");
 });

@@ -231,6 +231,7 @@ const apiFiles = [
   "api/menu.js", "api/orders.js", "api/order.js", "api/order-status.js", "api/feedback.js", "api/health.js",
   "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js", "api/admin/feedback.js", "api/admin/menu.js",
   "server/validate.js", "server/supabase.js", "server/admin.js", "server/http.js", "server/memory.js", "server/ratelimit.js",
+  "server/menu-sync.js",
   "api-client.js", "theme.js", "theme-init.js", "admin.html", "admin.js", "order-state.js",
 ];
 for (const f of apiFiles) ok(existsSync(join(root, f)), `${f} (no existe)`);

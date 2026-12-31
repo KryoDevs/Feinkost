@@ -30,10 +30,12 @@ async function request(path, opts = {}, timeoutMs = 8000) {
       signal: ctrl.signal,
       headers: { Accept: "application/json", ...(opts.headers || {}) },
     });
+    // 304 (Not Modified): sin cuerpo, pero con ETag — se devuelve tal cual
+    if (res.status === 304) return { ok: false, status: 304, data: null, notModified: true };
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
-    return { ok: res.ok, status: res.status, data };
+    return { ok: res.ok, status: res.status, data, etag: res.headers.get("etag") || null };
   } catch {
     return { ok: false, status: 0, data: null, unavailable: true };
   } finally {
@@ -71,11 +73,20 @@ export async function getOrder(id) {
   return { ok: false, status: r.status, notFound: r.status === 404, error: r.data?.error || "request_failed" };
 }
 
-/** Catálogo desde el servidor (BD). Devuelve null si no está disponible. */
-export async function getMenu() {
-  const r = await request("/api/menu", { method: "GET" }, 6000);
+/**
+ * Catálogo desde el servidor (BD).
+ * @param {{etag?: string}} opts  ETag de la última copia: si la carta no cambió,
+ *   el servidor responde 304 y se devuelve {notModified:true, etag} (sin cuerpo).
+ * Devuelve {menu, source, updatedAt, etag} | {notModified:true, etag} | null.
+ */
+export async function getMenu({ etag = "" } = {}) {
+  const r = await request("/api/menu", {
+    method: "GET",
+    headers: etag ? { "If-None-Match": etag } : {},
+  }, 6000);
+  if (r.notModified) return { notModified: true, etag: r.etag || etag };
   if (r.unavailable || !r.ok || !r.data?.ok) return null;
-  return r.data;
+  return { ...r.data, etag: r.etag || null };
 }
 
 /**

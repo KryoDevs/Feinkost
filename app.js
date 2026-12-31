@@ -659,10 +659,45 @@ export const countResults = groups => groups.reduce((a, g) => a + g.items.length
 export const hasSoldOut = (cats = CATS) =>
   cats.some(c => c.items.some(i => !isAvailable(i)));
 
+/* ===== Caché local de la carta publicada =====
+ * La carta vive en la BD y se sirve por /api/menu con ETag. Guardar la última
+ * copia en localStorage permite pintar el menú al instante (y sin red) y
+ * revalidarla después con If-None-Match: si no cambió, 304 y ni se repinta. */
+/** Valida una copia cacheada: {menu:[...categorías con ítems], etag} o null. */
+export function parseMenuCache(raw){
+  try {
+    const obj = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!obj || !Array.isArray(obj.menu) || !obj.menu.length) return null;
+    const ok = obj.menu.every(c => c && typeof c.k === "string" && Array.isArray(c.items) && c.items.length);
+    if (!ok) return null;
+    return { menu: obj.menu, etag: typeof obj.etag === "string" ? obj.etag : "" };
+  } catch {
+    return null;
+  }
+}
+
+/** Huella corta y estable de un catálogo (FNV-1a 32 bits en hex) para ETag. */
+export function catalogEtag(cats){
+  const s = JSON.stringify(cats);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++){
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `"m${h.toString(16)}"`;
+}
+
+/** ¿La carta nueva difiere de la que ya se está mostrando? (por su ETag) */
+export function menuChanged(prevEtag, nextEtag){
+  if (!nextEtag) return true;
+  return prevEtag !== nextEtag;
+}
+
 /* ===== Lógica del DOM (solo en navegador) ===== */
 const STORE_KEY = "feinkost.cart.v2";
 const STORE_V1 = "feinkost.cart.v1";
 const STORE_PREFS = "feinkost.prefs.v1";
+const STORE_MENU = "feinkost.menu.v1"; // copia local de la última carta publicada
 let cart = loadCart();
 let active = "todas";
 let query = "";
@@ -1806,16 +1841,38 @@ function init(){
   setupMotion();
   setInterval(renderOpenStatus, 60000);
 
-  // Catálogo desde la API (BD). Si falla o tarda, se queda CATS local.
-  getMenu().then(res => {
-    if (res && Array.isArray(res.menu) && res.menu.length){
-      setActiveCats(res.menu);
-      apiAvailable = true;
+  // 1) Carta cacheada en el dispositivo: se pinta al instante (y sin red)
+  let menuEtag = "";
+  try {
+    const cached = parseMenuCache(localStorage.getItem(STORE_MENU));
+    if (cached){
+      setActiveCats(cached.menu);
+      menuEtag = cached.etag || "";
       renderTabs();
       renderMenu();
-      renderCart();
+    }
+  } catch { /* sin caché: se usa CATS local */ }
+
+  // 2) Revalidar contra la API (BD) con If-None-Match: 304 = no cambió nada
+  const refreshMenu = () => getMenu({ etag: menuEtag }).then(res => {
+    if (!res) return;
+    if (res.notModified){ apiAvailable = true; return; }
+    if (Array.isArray(res.menu) && res.menu.length){
+      const changed = menuChanged(menuEtag, res.etag);
+      setActiveCats(res.menu);
+      apiAvailable = true;
+      menuEtag = res.etag || "";
+      try { localStorage.setItem(STORE_MENU, JSON.stringify({ menu: res.menu, etag: menuEtag })); } catch {}
+      if (changed){
+        renderTabs();
+        renderMenu();
+        renderCart();
+      }
     }
   });
+  refreshMenu();
+  // Al volver a la pestaña se revalida la carta (igual que el estado abierto)
+  window.addEventListener("focus", refreshMenu);
   window.addEventListener("focus", renderOpenStatus);
   renderTabs();
   renderMenu();

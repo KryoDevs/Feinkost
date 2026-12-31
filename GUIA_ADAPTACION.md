@@ -74,7 +74,7 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 - `.vercelignore`: deja fuera del despliegue `tests/`, `scripts/`, `.github/`, `*.md` y `.env*`. **No excluyas `package.json`**: Vercel lo necesita para leer `"type": "module"`. Si agregas un directorio nuevo con archivos que el sitio sí necesita, comprueba que no quede excluido.
 - Supabase: desactiva el registro público (Authentication → Providers → Email → Disable sign up) y deja `EXECUTE` de las RPC solo para `service_role` (ver `security_hardening_rpc` en el README). En el mismo panel: *URL Configuration* → `site_url` = tu dominio y la lista de redirecciones con `https://tu-dominio/**`; *Providers → Email* → contraseña mínima 12 y *Check against HaveIBeenPwned* activado.
 - GitHub Actions: añade el secret `ORDER_WEBHOOK_TOKEN` (Settings → Secrets and variables → Actions) para que el smoke manual de `smoke-prod.yml` ejecute el flujo completo; el cron diario de solo lectura no lo necesita.
-- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v12`).
+- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v13`).
 - El panel (`/admin.html`) avisa de pedidos nuevos con sonido, título parpadeante y notificación del sistema: si el negocio no lo quiere, quita `notifyNewOrders`/`chime` en `admin.js`. El aviso sonoro respeta `prefers-reduced-motion` y el permiso de notificaciones se pide una sola vez.
 - `manifest.webmanifest`: `name`, `short_name`, `description`, colores, `id`, `shortcuts`.
 - Borra las variables/archivos que no uses (no hay `.env`).
