@@ -123,6 +123,33 @@ un refresh no lo borra. Para limpiarlo desde la terminal:
 localStorage.removeItem("feinkost.cart.v2")
 ```
 
+## SEO, PWA y rendimiento
+
+- **Metadatos sociales**: Open Graph y Twitter Card en `index.html`, con
+  `og-image.png` (1200×630) como imagen. Si cambias logo o textos, regenera la
+  imagen (o edítala) manteniendo ese tamaño.
+- **JSON-LD** (`buildJsonLd` en `app.js`): además de nombre, dirección y
+  horarios, incluye logo, `currenciesAccepted: CLP`, medios de pago,
+  `sameAs` (Instagram y WhatsApp) y una `OrderAction` que apunta al chat de
+  WhatsApp. Se regenera solo desde `SITE`.
+- **PWA instalable**: `manifest.webmanifest` (nombre, colores, `standalone`,
+  iconos 192/512 y maskable) + `apple-touch-icon.png`. El botón «Instalar
+  aplicación» aparece cuando el navegador dispara `beforeinstallprompt`.
+- **Service worker** (`sw.js`): precachea estilos, JS, logo, iconos y todas las
+  fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
+  imágenes **caché primero**. Solo intercepta el mismo origen.
+  - Al subir un cambio importante que invalide la caché, sube `VERSION` en
+    `sw.js` (p. ej. a `v2`).
+  - Solo se registra en `https` o `localhost` (requisito de los SW).
+  - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
+    (el test y `npm run check` fallan si falta).
+- **SEO técnico**: `robots.txt` (allow total + sitemap) y `sitemap.xml` con la
+  portada y las secciones principales.
+- **Caché HTTP en Vercel** (`vercel.json`): HTML, `sw.js` y manifest se
+  revalidan siempre; `app.js`/`styles.css` 5 minutos; fotos e iconos 1 día con
+  `stale-while-revalidate` de 7 días. Al desplegar, el service worker antiguo
+  se actualiza en la siguiente visita (`skipWaiting` + `clients.claim`).
+
 ## Accesibilidad y móvil
 
 - **Menú hamburguesa** en ≤ 720 px: botón con `aria-expanded`/`aria-controls`,

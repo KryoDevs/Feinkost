@@ -84,11 +84,19 @@ export function buildJsonLd(site = SITE){
     description: site.description,
     telephone: `+${site.wa}`,
     url: site.siteUrl,
-    image: `${site.siteUrl}/logo.png`,
+    image: `${site.siteUrl}/og-image.png`,
+    logo: `${site.siteUrl}/logo.png`,
     servesCuisine: site.cuisine,
     priceRange: site.priceRange,
     hasMenu: `${site.siteUrl}/#menu`,
-    sameAs: [site.instagram],
+    acceptsReservations: false,
+    currenciesAccepted: "CLP",
+    paymentAccepted: "Efectivo, transferencia",
+    sameAs: [site.instagram, waUrl(site)],
+    potentialAction: {
+      "@type": "OrderAction",
+      target: { "@type": "EntryPoint", urlTemplate: waUrl(site) },
+    },
     address: {
       "@type": "PostalAddress",
       streetAddress: address(site),
@@ -761,7 +769,7 @@ function renderSiteInfo(){
 
   // og:image / twitter:image absolutas (redes sociales exigen URL completa)
   document.querySelectorAll('[data-og-image]').forEach(el =>
-    el.setAttribute("content", `${SITE.siteUrl}/logo.png`));
+    el.setAttribute("content", `${SITE.siteUrl}/og-image.png`));
 
   // JSON-LD generado desde SITE (el bloque estático del HTML se descarta)
   const ld = document.getElementById("ld");
@@ -780,6 +788,30 @@ function setNavOpen(open){
 
 function closeNav(){
   if ($("#nav")?.classList.contains("open")) setNavOpen(false);
+}
+
+/* ===== PWA: banner de instalación ===== */
+let installEvent = null;
+
+function setupInstallPrompt(){
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    installEvent = e;
+    const bar = $("#installBar");
+    if (bar) bar.hidden = false;
+  });
+  const bar = $("#installBar");
+  const btn = $("#installBtn");
+  const close = $("#installClose");
+  if (btn) btn.onclick = async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    await installEvent.userChoice.catch(() => {});
+    installEvent = null;
+    if (bar) bar.hidden = true;
+  };
+  if (close) close.onclick = () => { if (bar) bar.hidden = true; };
+  window.addEventListener("appinstalled", () => { if (bar) bar.hidden = true; });
 }
 
 /* ===== Init ===== */
@@ -906,6 +938,13 @@ function init(){
   $("#config").addEventListener("click", e => {
     if (e.target === $("#config")) closeConfig();
   });
+
+  // PWA: service worker (solo en https o localhost)
+  const local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || local)){
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+  setupInstallPrompt();
 
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;

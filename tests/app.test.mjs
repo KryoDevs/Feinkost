@@ -345,3 +345,84 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
     assert.ok(ratio(hex, "#16120f") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre panel (tiene ${ratio(hex,"#16120f").toFixed(2)})`);
   }
 });
+
+/* ===== Fase 4: SEO, metadatos y PWA ===== */
+test("index.html: metadatos sociales completos y og-image 1200x630", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /property="og:image" content="og-image\.png"/);
+  assert.match(html, /property="og:image:width" content="1200"/);
+  assert.match(html, /property="og:image:height" content="630"/);
+  assert.match(html, /property="og:url" content="https:\/\/feinkost\.vercel\.app\/"/);
+  assert.match(html, /property="og:locale" content="es_CL"/);
+  assert.match(html, /property="og:site_name"/);
+  assert.match(html, /name="twitter:image" content="og-image\.png"/);
+  assert.match(html, /name="twitter:image:alt"/);
+  // PWA
+  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
+  assert.match(html, /<link rel="apple-touch-icon" href="apple-touch-icon\.png">/);
+});
+
+test("manifest.webmanifest es instalable y sus iconos existen", async () => {
+  const { readFile, stat } = await import("node:fs/promises");
+  const mf = JSON.parse(await readFile(new URL("../manifest.webmanifest", import.meta.url), "utf8"));
+  assert.equal(mf.name, "Feinkost Foodtruck");
+  assert.equal(mf.short_name, "Feinkost");
+  assert.equal(mf.start_url, "/");
+  assert.equal(mf.scope, "/");
+  assert.equal(mf.display, "standalone");
+  assert.equal(mf.theme_color, "#0b0a09");
+  const sizes = mf.icons.map(i => i.sizes);
+  assert.ok(sizes.includes("192x192") && sizes.includes("512x512"));
+  for (const ic of mf.icons) {
+    const st = await stat(new URL(`../${ic.src}`, import.meta.url));
+    assert.ok(st.size > 1000, `${ic.src} no está vacío`);
+  }
+});
+
+test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const robots = await readFile(new URL("../robots.txt", import.meta.url), "utf8");
+  assert.match(robots, /User-agent: \*/);
+  assert.match(robots, /Allow: \//);
+  assert.match(robots, /Sitemap: https:\/\/feinkost\.vercel\.app\/sitemap\.xml/);
+  const sm = await readFile(new URL("../sitemap.xml", import.meta.url), "utf8");
+  assert.match(sm, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.match(sm, /<loc>https:\/\/feinkost\.vercel\.app\/<\/loc>/);
+  for (const loc of [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])) {
+    assert.ok(loc.startsWith("https://feinkost.vercel.app/"), loc);
+  }
+});
+
+test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  assert.match(sw, /const VERSION = "v1"/);
+  assert.match(sw, /skipWaiting/);
+  assert.match(sw, /clients\.claim/);
+  assert.match(sw, /url\.origin !== self\.location\.origin/);
+  for (const it of ALL.filter(i => i.img)) {
+    assert.ok(sw.includes(`/photos/${it.img}`), `falta precachear /photos/${it.img}`);
+  }
+});
+
+test("buildJsonLd incluye logo, moneda, OrderAction y URL de WhatsApp", () => {
+  const ld = buildJsonLd();
+  assert.equal(ld.image, `${SITE.siteUrl}/og-image.png`);
+  assert.equal(ld.logo, `${SITE.siteUrl}/logo.png`);
+  assert.equal(ld.currenciesAccepted, "CLP");
+  assert.ok(ld.potentialAction["@type"] === "OrderAction");
+  assert.ok(ld.sameAs.includes(waUrl()));
+});
+
+test("vercel.json define cabeceras de caché para HTML, JS/CSS, fotos e iconos", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const v = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  assert.equal(v.outputDirectory, ".");
+  const bySource = Object.fromEntries(v.headers.map(h => [h.source, h.headers]));
+  assert.match(bySource["/index.html"][0].value, /max-age=0/);
+  assert.match(bySource["/app.js"][0].value, /max-age=300/);
+  assert.match(bySource["/styles.css"][0].value, /max-age=300/);
+  assert.match(bySource["/photos/(.*)"][0].value, /max-age=86400/);
+  assert.match(bySource["/sw.js"].find(h => h.key === "Cache-Control").value, /max-age=0/);
+});
