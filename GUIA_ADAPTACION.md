@@ -13,7 +13,7 @@ Esta plantilla es una **carta digital con carrito que envía el pedido por Whats
 | `styles.css` | Estilos (colores en `:root`). |
 | `terminos.html`, `privacidad.html` | Páginas legales chilenas. |
 | `manifest.webmanifest`, `sw.js` | PWA (instalable + offline básico). |
-| `photos/`, `logo.png`, iconos, `og-image.png` | Imágenes. |
+| `photos/`, `logo.png`, iconos, `og-image.png` | Imágenes (iconos e `og-image.png` con la identidad «sello»). |
 | `robots.txt`, `sitemap.xml`, `vercel.json` | SEO, caché y seguridad. |
 | `scripts/`, `tests/`, `.github/workflows/ci.yml` | Servidor local, verificación de assets, tests y CI. |
 
@@ -36,16 +36,17 @@ El resto del sitio (footer, tarjetas, horarios, JSON-LD, estado abierto/cerrado,
 
 - Un objeto por categoría `{k, n, items:[...]}`.
 - Cada ítem: `id` único, `n` (nombre), `p` (precio CLP, IVA incluido), `d` (descripción), `img` (archivo en `photos/`), `featured: true` si va a «Destacados», `available: false` si está agotado, `variants` (opción obligatoria) y `extras` (opcionales acumulables).
+- El bloque destacado «La estrella» (`index.html`, `.feature`) no repite datos: nombre, descripción, precio, variantes, extras y foto se pintan desde `CATS` con `[data-site="star*"]` y `[data-site-src="starImg"]` (`starStrings()` en `app.js`). El primer `featured` con variantes o extras es el que se muestra.
 - Añadir una foto → copiarla a `photos/` y agregarla a `PRECACHE` en `sw.js` (los tests fallan si falta).
 - El test exige **≥ 17 platos con foto**; si tu carta es más chica, ajusta ese umbral en `tests/app.test.mjs`.
 
 ### 2.3 Marca e imágenes
 
-- `logo.png` (512×512), `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` (180×180).
-- `og-image.png` 1200×630 con la identidad «ticket»: tira de rayas mostaza/carbón arriba, fondo carbón con el logo en recuadro mostaza a la izquierda, «Feinkost» en Fraunces a la derecha, etiqueta mostaza con la línea de especialidad y barra mostaza con el WhatsApp abajo. Se generó con resvg a partir de un SVG; si cambias de marca, rehazla con los mismos elementos y colores del sitio.
-- Colores y tipografías: `:root` en `styles.css` (`--coal`, `--paper`, `--mustard`, `--red`, `--gold`, `--f-*`…). Mantén el contraste AA de los tokens sobre el papel (hay un test que lo verifica).
-- Motivos de la identidad «ticket» (casi todos en `styles.css`): tira de rayas `.stripe` (mostaza/carbón) al inicio de página, `::before` troquelado en las tarjetas `.card` y en `.feature`, subtítulos en mayúsculas condensadas de Bricolage (`font-stretch:80%`), itálica de Fraunces en los énfasis del titular, cifras y etiquetas en IBM Plex Mono, y la banda mostaza `.hero-strip` con dirección, horario y WhatsApp. Todo es recto (`border-radius:0`); solo el logo va en círculo. Repítelos si cambias el negocio.
-- Fuentes: van en `fonts/` (woff2, licencia OFL) y se declaran con `@font-face`; si cambias de familias, actualiza los `@font-face`, `--f-display/--f-body/--f-mono`, el `<link rel="preload">` de `index.html` y `PRECACHE` en `sw.js`.
+- `logo.png` (512×512), `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` (180×180). Los tres iconos se generan con el logo circular recortado sobre el dorado de la identidad (`#f6b11c`) y un aro de tinta (`#1d1712`); si cambias de paleta, regenéralos.
+- `og-image.png` 1200×630 con la identidad «sello»: fondo papel de arroz (`#fdf3e3`) con trama de puntos, logo circular arriba a la izquierda con «Feinkost» en Calistoga, titular «Handrolls, onigiris» en tinta + «y sushi burger» en rojo torii, sello circular giratorio con el logo a la derecha y banda inferior en tinta con dirección, horario y WhatsApp. Se generó con resvg a partir de un SVG; si cambias de marca, rehazla con los mismos elementos y colores del sitio.
+- Colores y tipografías: `:root` en `styles.css` (`--ink`, `--paper`, `--paper-2`, `--red`, `--red-2`, `--gold`, `--green`, `--f-*`, `--r-*`…). Mantén el contraste AA de los tokens sobre el papel (hay un test que lo verifica). Ojo: el dorado **no** se usa como texto sobre rojo (3.37:1); sobre rojo va papel.
+- Motivos de la identidad «sello» (casi todos en `styles.css`): papel de arroz con trama de puntos, sello circular giratorio `.seal` con texto en `textPath` (`FEINKOST · FOODTRUCK · PAILLACO · LOS RÍOS`) y disco dorado con el logo, etiquetas píldora `.tag` doradas, títulos en Calistoga (redonda, sin cursivas), texto en Hanken Grotesk, cifras y etiquetas en Space Mono, tarjetas `.card` redondeadas (18px) con borde de tinta y foto que ocupa todo el ancho, destacado `.feature` rojo con franja dorada y foto cuadrada, banda de datos `.band` en tinta, ubicación `.loc` en tinta con esquinas superiores redondeadas y botones píldora. Las esquinas redondeadas son la norma (solo el enlace de salto `.skip` conserva una esquina recta); el logo siempre va en círculo.
+- Fuentes: van en `fonts/` (woff2, licencia OFL) y se declaran con `@font-face`; si cambias de familias, actualiza los `@font-face`, `--f-display/--f-body/--f-mono`, el `<link rel="preload">` de `index.html` y `PRECACHE` en `sw.js`. Hoy: Calistoga (títulos), Hanken Grotesk variable (texto) y Space Mono (cifras).
 - `photos/*.webp` (4:3, 800×600 aprox.). Reemplaza **todas** las de Feinkost.
 
 ### 2.4 Dominio y metadatos
@@ -65,7 +66,7 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 ### 2.6 Configuración de producción
 
 - `vercel.json`: buildCommand `echo`, outputDirectory `"."`, cabeceras. La CSP ya permite `wa.me`; si agregas scripts externos (analítica, mapas embebidos, fuentes), **actualiza la CSP** o no cargarán.
-- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v7`).
+- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v8`).
 - `manifest.webmanifest`: `name`, `short_name`, `description`, colores, `id`, `shortcuts`.
 - Borra las variables/archivos que no uses (no hay `.env`).
 
