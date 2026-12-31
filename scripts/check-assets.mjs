@@ -14,7 +14,7 @@
  * Uso: npm run check  (se usa también en la CI)
  */
 import { readFileSync, existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -44,6 +44,24 @@ ok(/rel="canonical" href="https:\/\/feinkost\.vercel\.app\/"/.test(html), "index
 ok(/href="terminos\.html"/.test(html), "index.html: falta enlace a terminos.html");
 ok(/href="privacidad\.html"/.test(html), "index.html: falta enlace a privacidad.html");
 ok(/data-status/.test(html), "index.html: falta estado abierto/cerrado");
+
+/* ---- JSON-LD horneado: debe coincidir con buildJsonLd() (app.js) ---- */
+try {
+  const { buildJsonLd } = await import(pathToFileURL(join(root, "app.js")).href);
+  const m = html.match(/<script type="application\/ld\+json" id="ld">([\s\S]*?)<\/script>/);
+  ok(!!m, "index.html: falta el bloque JSON-LD con id=ld");
+  if (m) {
+    let baked = null;
+    try { baked = JSON.parse(m[1]); } catch { problems.push("index.html: el JSON-LD no es JSON válido"); }
+    if (baked) {
+      const expected = JSON.stringify(buildJsonLd());
+      const actual = JSON.stringify(baked);
+      if (actual !== expected) problems.push("index.html: el JSON-LD horneado quedó desincronizado de buildJsonLd() en app.js (vuelve a hornearlo)");
+    }
+  }
+} catch (e) {
+  problems.push(`JSON-LD horneado: no se pudo verificar (${e.message})`);
+}
 
 /* ---- styles.css ---- */
 const cssPath = join(root, "styles.css");
@@ -190,6 +208,18 @@ if (existsSync(vercelPath)) {
     for (const src of ["/terminos.html", "/privacidad.html"]) {
       const h = v.headers.find(x => x.source === src);
       ok(!!h, `vercel.json: faltan cabeceras para ${src}`);
+    }
+    // Los módulos de server/ y los fuentes api/*.js se suben al despliegue
+    // (los importan las funciones), pero no deben servirse como estáticos.
+    // Con `routes` Vercel ignora el bloque `headers` (adiós CSP) y `rewrites`
+    // se aplican después del filesystem, así que se bloquean con `redirects`
+    // a 404, que sí se evalúan antes que los archivos.
+    ok(!("routes" in v), "vercel.json: no usar `routes` (anula el bloque headers/CSP)");
+    const block = Array.isArray(v.redirects) ? v.redirects : [];
+    for (const src of ["/server/:path*", "/api/:file(.*\\.js)"]) {
+      const r = block.find(x => x.source === src);
+      ok(!!r, `vercel.json: falta el bloqueo 404 para ${src}`);
+      if (r) ok(r.statusCode === 404 || r.status === 404, `vercel.json: ${src} debe responder 404`);
     }
   } catch (e) {
     problems.push(`vercel.json: JSON inválido (${e.message})`);

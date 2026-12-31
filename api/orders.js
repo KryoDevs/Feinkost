@@ -5,12 +5,13 @@
  * Seguridad:
  *  - Validación estricta (server/validate.js) contra el catálogo real.
  *  - Rate limit por IP (hash) en ventana de 10 min (tabla rate_limits).
- *  - Idempotencia: si llega el mismo clientToken, devuelve el pedido existente.
+ *  - Idempotencia atómica: si llega el mismo clientToken, la RPC devuelve
+ *    el pedido existente (índice único parcial + ON CONFLICT, sin carreras).
  *  - El id del pedido es un UUID (capability) para consultar su estado.
  *  - El precio total NUNCA se acepta del cliente.
  */
 import { validateOrder } from "../server/validate.js";
-import { pgGet, pgRpc, supaConfigured } from "../server/supabase.js";
+import { pgRpc, supaConfigured } from "../server/supabase.js";
 import { jsonResponse, readJson } from "../server/http.js";
 import { rateLimit } from "../server/ratelimit.js";
 import { loadCatalog } from "./menu.js";
@@ -48,23 +49,10 @@ export async function fetch(request) {
     return jsonResponse(503, { error: "not_configured", message: "El servidor de pedidos no está configurado." });
   }
 
-  // Idempotencia: mismo clientToken → mismo pedido (reintentos de red del cliente)
-  if (order.clientToken) {
-    try {
-      const existing = await pgGet(
-        `orders?select=id,short_code,status,total,created_at,pickup_time&client_token=eq.${encodeURIComponent(order.clientToken)}&limit=1`
-      );
-      if (existing && existing.length) {
-        const o = existing[0];
-        return jsonResponse(200, {
-          ok: true, id: o.id, shortCode: o.short_code, status: o.status,
-          total: o.total, createdAt: o.created_at, pickupTime: o.pickup_time || null, idempotent: true,
-        });
-      }
-    } catch { /* sigue con la creación */ }
-  }
-
   try {
+    // Idempotencia atómica en la BD: el índice único parcial sobre
+    // orders.client_token + INSERT ... ON CONFLICT hacen que dos reintentos
+    // simultáneos del mismo carrito devuelvan siempre un único pedido.
     const created = await pgRpc("create_order", {
       p_name: order.name,
       p_notes: order.notes,
@@ -76,6 +64,18 @@ export async function fetch(request) {
       p_pickup_time: order.pickupTime,
     });
     if (!created || !created.id) throw new Error("create_order sin respuesta");
+    if (created.idempotent) {
+      return jsonResponse(200, {
+        ok: true,
+        id: created.id,
+        shortCode: created.short_code,
+        status: created.status || "pending",
+        total: created.total,
+        createdAt: created.created_at,
+        pickupTime: created.pickup_time || null,
+        idempotent: true,
+      });
+    }
     return jsonResponse(201, {
       ok: true,
       id: created.id,

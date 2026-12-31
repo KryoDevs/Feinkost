@@ -137,9 +137,15 @@ async function runApi(req, res, url) {
 const isPrivate = rel => {
   const p = rel.replace(/^\/+/, "");
   const base = p.split("/").pop() || "";
-  if (/^(tests|scripts|\.github|node_modules)(\/|$)/.test(p)) return true;
+  if (/^(tests|scripts|\.github|node_modules|server)(\/|$)/.test(p)) return true;
+  // Los fuentes de las funciones (api/*.js) se importan en servidor: en
+  // producción los bloquea vercel.json (redirects a 404) y aquí se iguala.
+  if (/^api\/.*\.js$/i.test(p)) return true;
   if (/\.md$/i.test(base)) return true;
-  if (base === "package.json" || base === "package-lock.json") return false; // se sirven como en prod
+  // package.json se sube al despliegue (Vercel lee type=module), pero no se
+  // sirve como estático: en producción es 404. Aquí se iguala.
+  if (base === "package.json" || base === "package-lock.json") return true;
+  if (base === "vercel.json") return true;
   if (base === ".gitignore" || base === ".vercelignore") return true;
   if (/^\.env(\.|$)/.test(base)) return true;
   return false;

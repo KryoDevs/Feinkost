@@ -110,6 +110,19 @@ export function memRpc(fn, body = {}) {
       return n;
     }
     case "create_order": {
+      // Idempotencia atómica (índice único parcial en client_token): si el
+      // token ya existe, la RPC devuelve el pedido original sin crear otro.
+      const token = body.p_client_token || null;
+      if (token) {
+        const prev = mem.orders.find(o => o.client_token === token);
+        if (prev) {
+          return {
+            id: prev.id, created_at: prev.created_at, short_code: prev.short_code,
+            total: prev.total, status: prev.status, pickup_time: prev.pickup_time,
+            idempotent: true,
+          };
+        }
+      }
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const order = {
@@ -120,13 +133,16 @@ export function memRpc(fn, body = {}) {
         total: body.p_total, currency: "CLP",
         pickup_note: body.p_pickup_note || null,
         payment_method: body.p_payment_method || null,
-        client_token: body.p_client_token || null,
+        client_token: token,
         pickup_time: body.p_pickup_time || null,
         source: "web", created_at: now, updated_at: now,
       };
       mem.orders.push(order);
       mem.counters.set("orders_created", (mem.counters.get("orders_created") || 0) + 1);
-      return { id, created_at: now, short_code: order.short_code, total: order.total, pickup_time: order.pickup_time };
+      return {
+        id, created_at: now, short_code: order.short_code,
+        total: order.total, status: order.status, pickup_time: order.pickup_time,
+      };
     }
     case "update_order_status": {
       const o = mem.orders.find(x => x.id === body.p_id);
