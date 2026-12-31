@@ -14,7 +14,7 @@
  * Uso: npm run check  (se usa también en la CI)
  */
 import { readFileSync, existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -44,6 +44,24 @@ ok(/rel="canonical" href="https:\/\/feinkost\.vercel\.app\/"/.test(html), "index
 ok(/href="terminos\.html"/.test(html), "index.html: falta enlace a terminos.html");
 ok(/href="privacidad\.html"/.test(html), "index.html: falta enlace a privacidad.html");
 ok(/data-status/.test(html), "index.html: falta estado abierto/cerrado");
+
+/* ---- JSON-LD horneado: debe coincidir con buildJsonLd() (app.js) ---- */
+try {
+  const { buildJsonLd } = await import(pathToFileURL(join(root, "app.js")).href);
+  const m = html.match(/<script type="application\/ld\+json" id="ld">([\s\S]*?)<\/script>/);
+  ok(!!m, "index.html: falta el bloque JSON-LD con id=ld");
+  if (m) {
+    let baked = null;
+    try { baked = JSON.parse(m[1]); } catch { problems.push("index.html: el JSON-LD no es JSON válido"); }
+    if (baked) {
+      const expected = JSON.stringify(buildJsonLd());
+      const actual = JSON.stringify(baked);
+      if (actual !== expected) problems.push("index.html: el JSON-LD horneado quedó desincronizado de buildJsonLd() en app.js (vuelve a hornearlo)");
+    }
+  }
+} catch (e) {
+  problems.push(`JSON-LD horneado: no se pudo verificar (${e.message})`);
+}
 
 /* ---- styles.css ---- */
 const cssPath = join(root, "styles.css");

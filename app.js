@@ -366,7 +366,7 @@ export function setActiveCats(cats){
 }
 
 /* ===== Funciones puras (testeables, sin DOM) ===== */
-export const esc = s => String(s).replace(/[&<>"']/g, c => ({
+export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
 }[c]));
 

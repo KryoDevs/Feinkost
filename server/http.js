@@ -32,7 +32,9 @@ export async function readJson(request, maxBytes = 16384) {
   } catch {
     return { invalid: true };
   }
-  if (text.length > maxBytes) return { tooLarge: true };
+  // El tope es en BYTES (UTF-8), no en caracteres: un cuerpo lleno de
+  // caracteres multibyte puede pesar el doble de lo que dice .length
+  if (new TextEncoder().encode(text).length > maxBytes) return { tooLarge: true };
   if (!text) return { invalid: true };
   try {
     return { value: JSON.parse(text) };

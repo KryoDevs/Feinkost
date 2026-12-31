@@ -9,7 +9,7 @@ en **Vercel Functions (Node.js) + Postgres gestionado en Supabase**.
 ## Estructura
 
 ```
-index.html                 portada (sin CSS ni script inline salvo JSON-LD vacío)
+index.html                 portada (sin CSS ni script inline; JSON-LD schema.org horneado)
 terminos.html              términos y condiciones (Ley 19.496)
 privacidad.html            política de privacidad (Leyes 19.628 y 21.719)
 styles.css                 todos los estilos (identidad «sello»: papel de arroz, tinta, rojo torii, dorado y perfil redondeado; incluye el modo noche)
@@ -20,7 +20,7 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v9
+sw.js                      service worker (precache + offline básico), versión v10
 theme-init.js              aplica el tema claro/noche guardado antes del primer pintado (en el <head>)
 theme.js                   lógica del tema (botón sol/luna, theme-color, favicon) para la portada y el panel
 robots.txt, sitemap.xml    SEO técnico
@@ -134,11 +134,15 @@ rellena al cargar:
 | `data-hours` (en `<ul class="hours">`) | un `<li>` por bloque de `SITE.hours` |
 | `data-wa-link`, `data-map-link`, `data-ig-link` | `href` de WhatsApp, Google Maps e Instagram |
 
-El **JSON-LD** (`<script id="ld">`) también se genera desde `SITE` con
-`buildJsonLd()`, y `renderSiteInfo()` actualiza las `og:image`/`twitter:image`
-a URL absoluta (`https://feinkost.vercel.app/logo.png`). Así, cambiar el
-teléfono, la dirección o los horarios en `SITE` actualiza a la vez los textos,
-los enlaces y los datos estructurados.
+El **JSON-LD** (`<script id="ld">`) viene **horneado** en `index.html` (los
+buscadores no ejecutan JS) con el mismo `FoodEstablishment` que produce
+`buildJsonLd()` desde `SITE`; `renderSiteInfo()` lo reescribe al cargar con el
+catálogo vigente de la BD y actualiza las `og:image`/`twitter:image` a URL
+absoluta (`https://feinkost.vercel.app/og-image.png`). Si cambias `SITE`,
+vuelve a hornear el bloque: `npm run check` falla si el JSON-LD estático quedó
+desincronizado de `buildJsonLd()`. Así, cambiar el teléfono, la dirección o
+los horarios en `SITE` actualiza a la vez los textos, los enlaces y los datos
+estructurados.
 Los textos que quedan en `index.html` son solo respaldo para cuando no hay
 JavaScript. `npm test` verifica que no haya datos duplicados.
 
@@ -253,11 +257,13 @@ envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
   `sessionStorage` (caduca al cerrar la pestaña), no en `localStorage`.
 - **Cuerpos acotados**: la API lee como máximo 16 KB (4 KB en el panel) y el
   limitador de tasa corre antes de parsear JSON (`413 payload_too_large`).
-- **`.vercelignore`**: `tests/`, `scripts/`, `.github/`, `*.md` y `.env*` no
-  se suben al despliegue, así que no quedan públicos en el dominio.
-  `package.json` sí se sube a propósito: Vercel lo lee para saber que el
-  proyecto es ESM (`"type": "module"`); sin él compila las funciones a
-  CommonJS. `scripts/serve.mjs` imita el mismo bloqueo en local (404).
+- **`.vercelignore`**: `tests/`, `scripts/`, `.github/`, `supabase/` (las
+  migraciones viven en la BD), `*.md` y `.env*` no se suben al despliegue, así
+  que no quedan públicos en el dominio. `package.json` sí se sube a propósito:
+  Vercel lo lee para saber que el proyecto es ESM (`"type": "module"`); sin él
+  compila las funciones a CommonJS. `scripts/serve.mjs` imita el mismo bloqueo
+  en local (404) y tampoco sirve `package.json` ni `vercel.json`, como en
+  producción.
 - **Enlaces de salto en todas las páginas** (`index`, legales y panel) hacia un
   `<main tabindex="-1">`, para que el foco se mueva de verdad al saltar.
 - **`robots.txt`** excluye `/admin.html` además de su `noindex`.
@@ -335,8 +341,14 @@ curl -X POST https://feinkost.vercel.app/api/admin/status \
 `feinkost_feedback_handled` (RPC `mark_feedback_handled`),
 `security_hardening_rpc` (revoke de `EXECUTE` a `PUBLIC`/`anon`/`authenticated`
 en las RPC, `alter default privileges` y RPC `get_metrics` para los agregados
-del panel) y `rate_limits_autoprune` (`search_path` fijo en las 10 RPC, índice
-por `window_start` y poda de ventanas viejas dentro de `bump_rate_limit`).
+del panel), `rate_limits_autoprune` (`search_path` fijo en las 10 RPC, índice
+por `window_start` y poda de ventanas viejas dentro de `bump_rate_limit`) e
+`idempotencia_atomica_y_search_path` (índice único parcial en
+`orders.client_token`, `create_order`/`submit_feedback` con
+`INSERT ... ON CONFLICT`, validación de estado en `update_order_status` y
+`search_path = public, pg_temp` en todas las funciones).
+El SQL de todas ellas está versionado en `supabase/migrations/` (misma
+versión `YYYYMMDDHHMMSS` que la tabla de migraciones de Supabase).
 Los privilegios por defecto de tablas y secuencias también quedaron revocados
 para `anon`/`authenticated` (los objetos nuevos del rol `postgres`). El menú está
 sembrado (6 categorías, 23 platos, 7 opciones). Para re-sembrar tras editar
@@ -435,7 +447,7 @@ Cómo funciona:
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v8`): precachea estilos, JS, logo,
+- **Service worker** (`sw.js`, versión `v10`): precachea estilos, JS, logo,
   iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
@@ -445,10 +457,16 @@ Cómo funciona:
     (el test y `npm run check` fallan si falta).
 - **SEO técnico**: `robots.txt` (allow total + sitemap), `sitemap.xml` (portada
   + páginas legales), `canonical`, `lang="es-CL"` y `og:locale` es_CL.
-- **Caché HTTP en Vercel** (`vercel.json`): HTML, `sw.js` y manifest se
-  revalidan siempre; `app.js`/`styles.css` 5 minutos; fotos e iconos 1 día con
-  `stale-while-revalidate` de 7 días. Al desplegar, el service worker antiguo
-  se actualiza en la siguiente visita (`skipWaiting` + `clients.claim`).
+- **Caché HTTP en Vercel** (`vercel.json`): HTML, `admin.html`, `admin.js`,
+  `sw.js` y manifest se revalidan siempre; `app.js`/`styles.css` 5 minutos;
+  fotos e iconos 1 día con `stale-while-revalidate` de 7 días. Al desplegar,
+  el service worker antiguo se actualiza en la siguiente visita
+  (`skipWaiting` + `clients.claim`).
+- **Región de las funciones**: `"regions": ["gru1"]` en `vercel.json` (São
+  Paulo, la misma `sa-east-1` de Supabase). Antes corrían en `iad1` (Virginia)
+  y cada consulta a la BD cruzaba el continente (~1,8 s por ida y vuelta).
+  `vercel.json` manda sobre la región del dashboard; en Hobby solo se permite
+  una región. Se comprueba con la cabecera `x-vercel-id` de `/api/health`.
 
 ## Accesibilidad y móvil
 

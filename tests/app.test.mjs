@@ -35,6 +35,10 @@ test("esc escapa caracteres HTML", () => {
     "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
   assert.equal(esc("a & b"), "a &amp; b");
   assert.equal(esc("texto normal"), "texto normal");
+  // Un campo opcional ausente (null/undefined) no debe imprimir "null"/"undefined"
+  assert.equal(esc(null), "");
+  assert.equal(esc(undefined), "");
+  assert.equal(esc(0), "0");
 });
 
 test("fmt formatea en CLP con separador de miles", () => {
@@ -157,8 +161,16 @@ test("index.html no duplica datos del negocio (usa marcadores data-site)", async
   assert.match(html, /data-hours/);
   assert.match(html, /data-map-link/);
   assert.match(html, /data-ig-link/);
-  // JSON-LD se genera desde app.js: el bloque del HTML empieza vacío
-  assert.match(html, /<script type="application\/ld\+json" id="ld">\{\}<\/script>/);
+  // JSON-LD horneado en el HTML (los buscadores no ejecutan JS) y congruente
+  // con buildJsonLd(): mismo FoodEstablishment, serializable y sin "</script"
+  const m = html.match(/<script type="application\/ld\+json" id="ld">([\s\S]*?)<\/script>/);
+  assert.ok(m, "index.html: falta el bloque JSON-LD con id=ld");
+  const baked = JSON.parse(m[1]);
+  assert.equal(baked["@type"], "FoodEstablishment");
+  assert.equal(baked["@context"], "https://schema.org");
+  assert.equal(baked.telephone, "+56949063435");
+  assert.equal(baked.name, "Feinkost Foodtruck");
+  assert.deepEqual(baked, buildJsonLd(), "el JSON-LD horneado debe equivaler a buildJsonLd()");
   // CSS separado e imágenes con dimensiones
   assert.match(html, /<link rel="stylesheet" href="styles\.css">/);
   assert.doesNotMatch(html, /<style>/);
@@ -416,7 +428,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v9"/);
+  assert.match(sw, /const VERSION = "v10"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -445,6 +457,10 @@ test("vercel.json define cabeceras de caché para HTML, JS/CSS, fotos e iconos",
   assert.match(bySource["/styles.css"][0].value, /max-age=300/);
   assert.match(bySource["/photos/(.*)"][0].value, /max-age=86400/);
   assert.match(bySource["/sw.js"].find(h => h.key === "Cache-Control").value, /max-age=0/);
+  // El panel (HTML y JS) nunca se cachea: un cambio de permisos o de código
+  // debe llegar en la siguiente carga
+  assert.match(bySource["/admin.html"].find(h => h.key === "Cache-Control").value, /max-age=0/);
+  assert.match(bySource["/admin.js"].find(h => h.key === "Cache-Control").value, /max-age=0/);
 });
 
 /* ===== Fase 7: legal, conversión y pulido ===== */
@@ -1042,14 +1058,16 @@ test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la 
     const doc = await readFile(new URL(`../${f}`, import.meta.url), "utf8");
     assert.match(doc, /<script src="theme-init\.js"><\/script>\s*<link rel="stylesheet" href="styles\.css">/, `${f}: theme-init antes del CSS`);
     assert.match(doc, /<button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a tema oscuro"/, `${f}: botón de tema`);
-    assert.match(doc, /<meta name="theme-color" content="#1d1712">\s*<meta name="theme-color" content="#fdf3e3" media="\(prefers-color-scheme: light\)">\s*<meta name="theme-color" content="#16110d" media="\(prefers-color-scheme: dark\)">/, `${f}: theme-color por esquema`);
+    // El theme-color estático por esquema debe coincidir con THEME_META
+    // (theme.js lo sobrescribe por JS; si el HTML dice otra cosa hay salto de color)
+    assert.match(doc, /<meta name="theme-color" content="#1d1712">\s*<meta name="theme-color" content="#1d1712" media="\(prefers-color-scheme: light\)">\s*<meta name="theme-color" content="#16110d" media="\(prefers-color-scheme: dark\)">/, `${f}: theme-color por esquema`);
     assert.doesNotMatch(doc, /style="|<style>/, `${f}: sin estilos inline`);
   }
   const adminJs = await readFile(new URL("../admin.js", import.meta.url), "utf8");
   assert.match(adminJs, /import \{ setupTheme \} from "\.\/theme\.js"/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/theme-init.js"') && sw.includes('"/theme.js"'), "sw precachea el tema");
-  assert.match(sw, /const VERSION = "v9"/);
+  assert.match(sw, /const VERSION = "v10"/);
 });
 
 test("feedback: validación del cliente coherente con el servidor", async () => {
@@ -1170,7 +1188,7 @@ test(".vercelignore: no sube tests, scripts, workflows ni .env; sí package.json
   const { readFile } = await import("node:fs/promises");
   const vi = await readFile(new URL("../.vercelignore", import.meta.url), "utf8");
   const rules = vi.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith("#"));
-  for (const r of ["tests/", "scripts/", ".github/", "*.md", ".env", ".env.*"]) {
+  for (const r of ["tests/", "scripts/", ".github/", "supabase/", "*.md", ".env", ".env.*"]) {
     assert.ok(rules.includes(r), `.vercelignore debe excluir ${r}`);
   }
   assert.equal(rules.includes("package.json"), false, "package.json debe subirse para conservar type=module en Vercel");
@@ -1203,11 +1221,35 @@ test("vercel.json fija la región de las funciones junto a la BD (gru1 = sa-east
   assert.equal(v.regions.length, 1);
 });
 
+test("admin.js renueva la sesión con el refresh_token (rotación) en vez de sacar al usuario", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../admin.js", import.meta.url), "utf8");
+  // Usa el refresh_token que ya guardaba (antes se guardaba y nunca se usaba)
+  assert.match(src, /grant_type=refresh_token/);
+  assert.match(src, /refresh_token: refreshToken/);
+  // Guarda la sesión rotada que devuelve Supabase (refresh_token nuevo + expiración)
+  assert.match(src, /refresh_token: data\.refresh_token \|\| refreshToken/);
+  assert.match(src, /expires_at: Math\.floor\(Date\.now\(\) \/ 1000\) \+ \(data\.expires_in \|\| 3600\)/);
+  // Una sola renovación a la vez: loadAll lanza 2 peticiones en paralelo y la
+  // rotación activa invalida un refresh_token reutilizado
+  assert.match(src, /let refreshing = null/);
+  assert.match(src, /if \(refreshing\) return refreshing/);
+  // Ante un 401 renueva y reintenta una sola vez; si el refresh falla, logout
+  assert.match(src, /if \(!reintento && refreshToken\)/);
+  assert.match(src, /return api\(path, opts, true\)/);
+  // logout limpia también el refresh_token
+  assert.match(src, /function logout\(\) \{\s*token = null;\s*refreshToken = null;/);
+  // loadSession acepta una sesión con access_token vencido si aún hay refresh_token
+  assert.match(src, /if \(!s \|\| \(!s\.access_token && !s\.refresh_token\)\) return null/);
+});
+
 test("serve.mjs bloquea server/ y api/*.js como en producción (paridad)", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");
   assert.match(src, /\^\(tests\|scripts\|\\\.github\|node_modules\|server\)/, "isPrivate incluye server/");
   assert.match(src, /\^api\\\/\.\*\\\.js\$/, "isPrivate bloquea api/*.js");
+  assert.match(src, /base === "package\.json"[^\n]*return true/, "isPrivate bloquea package.json (en prod es 404)");
+  assert.match(src, /base === "vercel\.json"[^\n]*return true/, "isPrivate bloquea vercel.json (en prod es 404)");
 });
 
 test("serve.mjs: URI malformada responde 400 y no tumba el proceso; rutas privadas 404", async () => {

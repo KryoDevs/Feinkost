@@ -286,6 +286,11 @@ test("readJson acota el cuerpo antes de parsear (tamaño declarado y real)", asy
   assert.deepEqual(await readJson(req("")), { invalid: true });
   assert.deepEqual(await readJson(req("x".repeat(50)), 16), { tooLarge: true });
   assert.deepEqual(await readJson(req("{}", { "content-length": "99999" })), { tooLarge: true });
+  // El tope es en bytes UTF-8: 8 caracteres "ñ" son 16 bytes, no 8
+  const ochoEnyes = "ñ".repeat(8);
+  assert.equal(ochoEnyes.length, 8);
+  assert.deepEqual(await readJson(req(ochoEnyes), 16), { invalid: true }, "8 ñ = 16 bytes: cabe justo (y no es JSON)");
+  assert.deepEqual(await readJson(req("ñ".repeat(9)), 16), { tooLarge: true }, "9 ñ = 18 bytes: se pasa");
 });
 
 test("pgRpc solo permite las RPC de la lista cerrada", async () => {

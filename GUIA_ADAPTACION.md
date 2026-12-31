@@ -33,6 +33,8 @@ Cambia, como mínimo:
 
 El resto del sitio (footer, tarjetas, horarios, JSON-LD, estado abierto/cerrado, enlaces de WhatsApp/Maps/Waze) se actualiza **solo** desde `SITE`.
 
+El **JSON-LD** de `index.html` viene horneado (los buscadores no ejecutan JS): tras editar `SITE`, vuelve a generarlo con `buildJsonLd()`; `npm run check` falla si quedó desincronizado.
+
 ### 2.2 Menú — `app.js` → `CATS`
 
 - Un objeto por categoría `{k, n, items:[...]}`.
@@ -71,7 +73,7 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 - `vercel.json`: buildCommand `echo`, outputDirectory `"."`, cabeceras. La CSP ya permite `wa.me`; si agregas scripts externos (analítica, mapas embebidos, fuentes), **actualiza la CSP** o no cargarán.
 - `.vercelignore`: deja fuera del despliegue `tests/`, `scripts/`, `.github/`, `*.md` y `.env*`. **No excluyas `package.json`**: Vercel lo necesita para leer `"type": "module"`. Si agregas un directorio nuevo con archivos que el sitio sí necesita, comprueba que no quede excluido.
 - Supabase: desactiva el registro público (Authentication → Providers → Email → Disable sign up) y deja `EXECUTE` de las RPC solo para `service_role` (ver `security_hardening_rpc` en el README).
-- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v9`).
+- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v10`).
 - `manifest.webmanifest`: `name`, `short_name`, `description`, colores, `id`, `shortcuts`.
 - Borra las variables/archivos que no uses (no hay `.env`).
 

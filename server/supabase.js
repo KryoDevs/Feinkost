@@ -16,10 +16,7 @@ const env = () => ({
 export const RPC_ALLOWED = new Set([
   "create_order",
   "update_order_status",
-  "get_order_public",
   "bump_rate_limit",
-  "bump_metric",
-  "prune_rate_limits",
   "submit_feedback",
   "mark_feedback_handled",
   "get_metrics",

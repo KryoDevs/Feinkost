@@ -33,6 +33,9 @@ const ACTION_LABEL = {
 };
 
 let token = null;
+let refreshToken = null;
+let expiresAt = 0;
+let refreshing = null; // promesa única: evita rotar el refresh_token dos veces a la vez
 let filter = "";
 
 /* ---------- Sesión ----------
@@ -47,7 +50,7 @@ function loadSession() {
     const raw = st && st.getItem(SESSION_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw);
-    if (!s.access_token || !s.expires_at || Date.now() > s.expires_at * 1000 - 60000) return null;
+    if (!s || (!s.access_token && !s.refresh_token)) return null;
     return s;
   } catch { return null; }
 }
@@ -56,6 +59,58 @@ function saveSession(s) {
 }
 function clearSession() {
   try { storage()?.removeItem(SESSION_KEY); } catch {}
+}
+
+/* Vuelca una sesión de Supabase al estado del módulo. */
+function applySession(s) {
+  token = s.access_token || null;
+  refreshToken = s.refresh_token || null;
+  expiresAt = Number(s.expires_at) || 0;
+  if (s.access_token) saveSession(s);
+}
+
+/* Renueva el access_token con el refresh_token guardado (Supabase rota el
+ * refresh_token en cada uso: la sesión nueva se guarda tal cual llega).
+ * Una sola renovación a la vez: loadAll lanza dos peticiones en paralelo y
+ * con rotación activa la segunda reutilizaría un refresh_token ya gastado. */
+function refreshSession() {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    if (!refreshToken) throw new Error("Tu sesión expiró. Vuelve a entrar.");
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 10000);
+    let res;
+    try {
+      res = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { apikey: SB_ANON, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        signal: ctrl.signal,
+      });
+    } catch {
+      throw new Error("No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.");
+    } finally { clearTimeout(t); }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.access_token) {
+      logout();
+      throw new Error("Tu sesión expiró. Vuelve a entrar.");
+    }
+    applySession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token || refreshToken,
+      expires_at: Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+    });
+    return token;
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+/* Asegura un access_token vigente antes de llamar a la API. */
+async function freshToken() {
+  const vence = expiresAt && Date.now() > expiresAt * 1000 - 60000;
+  if (token && !vence) return token;
+  if (refreshToken) return refreshSession();
+  return token;
 }
 
 async function login(email, password) {
@@ -79,21 +134,33 @@ async function login(email, password) {
   return { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (data.expires_in || 3600) };
 }
 
-async function api(path, opts = {}) {
+async function api(path, opts = {}, reintento = false) {
+  let tk;
+  try { tk = await freshToken(); }
+  catch (e) { logout(); throw e; }
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 10000);
   let res;
   try {
     res = await fetch(path, {
       ...opts,
-      headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}`, Accept: "application/json" },
+      headers: { ...(opts.headers || {}), Authorization: `Bearer ${tk}`, Accept: "application/json" },
       signal: ctrl.signal,
     });
   } catch {
     throw new Error("El servidor no respondió. Inténtalo de nuevo.");
   } finally { clearTimeout(t); }
   const data = await res.json().catch(() => null);
-  if (res.status === 401) { logout(); throw new Error("Tu sesión expiró. Vuelve a entrar."); }
+  if (res.status === 401) {
+    // Token vencido o revocado: renovar con el refresh_token y reintentar una vez
+    if (!reintento && refreshToken) {
+      try { await refreshSession(); }
+      catch (e) { logout(); throw e; }
+      return api(path, opts, true);
+    }
+    logout();
+    throw new Error("Tu sesión expiró. Vuelve a entrar.");
+  }
   if (!res.ok || (data && data.ok === false)) {
     throw new Error(data?.message || `Error ${res.status}`);
   }
@@ -250,6 +317,8 @@ function showLogin() {
 }
 function logout() {
   token = null;
+  refreshToken = null;
+  expiresAt = 0;
   clearSession();
   showLogin();
 }
@@ -269,13 +338,17 @@ function init() {
     try {
       const session = await login($("#email").value.trim(), $("#pass").value);
       token = session.access_token;
+      refreshToken = session.refresh_token || null;
+      expiresAt = session.expires_at || 0;
       // Verifica que la cuenta sea admin antes de guardar la sesión
       await api("/api/admin/metrics");
-      saveSession(session);
+      applySession(session);
       showLoggedIn();
       await loadAll();
     } catch (ex) {
       token = null;
+      refreshToken = null;
+      expiresAt = 0;
       err.textContent = ex.message || "No se pudo entrar.";
       err.hidden = false;
       clearSession();
@@ -308,10 +381,11 @@ function init() {
     if (b) setFeedbackHandled(b.dataset.fb, b.dataset.handled === "1");
   });
 
-  // Sesión guardada → entra directo
+  // Sesión guardada → entra directo (si el access_token venció, api() lo
+  // renueva con el refresh_token antes de la primera llamada)
   const s = loadSession();
   if (s) {
-    token = s.access_token;
+    applySession(s);
     showLoggedIn();
     loadAll();
   } else {
