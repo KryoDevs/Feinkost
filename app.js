@@ -7,15 +7,102 @@
  *   (tests) no se toca `document`.
  */
 
-/* ===== Configuración centralizada ===== */
+/* ===== Configuración centralizada (única fuente de verdad) =====
+ * Todos los datos del negocio viven aquí: WhatsApp, ubicación, horarios,
+ * redes y textos. index.html no repite ninguno: usa marcadores
+ * [data-site], [data-wa-link], [data-map-link] y [data-ig-link] que
+ * renderSiteInfo() rellena al cargar, y el JSON-LD se genera con
+ * buildJsonLd(). Para cambiar un dato, edita solo este objeto. */
 export const SITE = {
-  wa: "56949063435", // número de WhatsApp, sin + ni espacios (un único lugar)
+  name: "Feinkost Foodtruck",
+  wa: "56949063435", // número de WhatsApp, sin + ni espacios
+  waDisplay: "+56 9 4906 3435",
   lat: -40.0700153,
   lng: -72.8667365,
+  street: "Av. Vicuña Mackenna",
+  number: "829",
+  locality: "Paillaco",
+  region: "Los Ríos",
+  countryName: "Chile",
+  countryCode: "CL",
+  instagram: "https://www.instagram.com/feinkost_foodtruck",
+  instagramHandle: "@feinkost_foodtruck",
+  siteUrl: "https://feinkost.vercel.app",
+  cuisine: "Comida asiática",
+  priceRange: "$$",
+  description: "Comida asiática en Paillaco: handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante. Pedidos por WhatsApp.",
+  hours: [
+    { label: "Lunes a viernes", short: "Lun–vie",
+      days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+      open: "10:00", close: "22:30" },
+    { label: "Sábado y domingo", short: "Sáb–dom",
+      days: ["Saturday", "Sunday"],
+      open: "16:30", close: "22:30" },
+  ],
 };
-export const waUrl = () => `https://wa.me/${SITE.wa}`;
-export const mapsUrl = () =>
-  `https://www.google.com/maps/search/?api=1&query=${SITE.lat},${SITE.lng}`;
+
+/* ===== Derivados de SITE (funciones puras, testeables) ===== */
+export const address = (site = SITE) => `${site.street} ${site.number}`;
+export const localityLine = (site = SITE) => `${site.locality}, ${site.region}`;
+export const fullLocality = (site = SITE) =>
+  `${site.locality}, ${site.region}, ${site.countryName}`;
+export const waUrl = (site = SITE) => `https://wa.me/${site.wa}`;
+export const waUrlWithText = (text, site = SITE) =>
+  `${waUrl(site)}?text=${encodeURIComponent(text)}`;
+export const mapsUrl = (site = SITE) =>
+  `https://www.google.com/maps/search/?api=1&query=${site.lat},${site.lng}`;
+
+/** Un {label, range} por bloque de horario: "Lunes a viernes" / "10:00 – 22:30". */
+export const hoursItems = (site = SITE) =>
+  site.hours.map(h => ({ label: h.label, range: `${h.open} – ${h.close}` }));
+
+/** Resumen compacto para la barra de datos: "Lun–vie 10:00–22:30 · Sáb–dom 16:30–22:30". */
+export const hoursSummary = (site = SITE) =>
+  site.hours.map(h => `${h.short} ${h.open}–${h.close}`).join(" · ");
+
+/** Textos que se inyectan en index.html mediante [data-site="clave"]. */
+export const siteStrings = (site = SITE) => ({
+  name: site.name,
+  waDisplay: site.waDisplay,
+  address: address(site),
+  street: site.street,
+  localityLine: localityLine(site),
+  localityFull: fullLocality(site),
+  instagramHandle: site.instagramHandle,
+  hoursSummary: hoursSummary(site),
+  footerLine: `${site.name} · ${fullLocality(site)}`,
+});
+
+/** JSON-LD schema.org (FoodEstablishment) generado desde SITE. */
+export function buildJsonLd(site = SITE){
+  return {
+    "@context": "https://schema.org",
+    "@type": "FoodEstablishment",
+    name: site.name,
+    description: site.description,
+    telephone: `+${site.wa}`,
+    url: site.siteUrl,
+    image: `${site.siteUrl}/logo.svg`,
+    servesCuisine: site.cuisine,
+    priceRange: site.priceRange,
+    hasMenu: `${site.siteUrl}/#menu`,
+    sameAs: [site.instagram],
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: address(site),
+      addressLocality: site.locality,
+      addressRegion: site.region,
+      addressCountry: site.countryCode,
+    },
+    geo: { "@type": "GeoCoordinates", latitude: site.lat, longitude: site.lng },
+    openingHoursSpecification: site.hours.map(h => ({
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: h.days,
+      opens: h.open,
+      closes: h.close,
+    })),
+  };
+}
 
 /* ===== Datos del menú (única fuente de verdad) ===== */
 export const CATS = [
@@ -237,8 +324,9 @@ function sendOrder(){
   const {n} = computeTotals(cart);
   if (!n){ toast("Agrega productos a tu pedido primero"); return; }
   const msg = buildOrderMessage(cart, $("#nm").value.trim(), $("#nt").value.trim());
+  if (msg.length > MSG_MAX){ toast("Tu pedido es muy largo para WhatsApp; quita algunos ítems"); return; }
   const a = document.createElement("a");
-  a.href = `${waUrl()}?text=${encodeURIComponent(msg)}`;
+  a.href = waUrlWithText(msg);
   a.target = "_blank";
   a.rel = "noopener noreferrer";
   document.body.appendChild(a);
@@ -249,12 +337,37 @@ function sendOrder(){
   toast("Pedido enviado por WhatsApp");
 }
 
-/* ===== Init ===== */
-function init(){
-  // Centralizar enlaces: un único lugar (SITE) define número y mapa
+/* ===== Datos del negocio: rellena el HTML desde SITE ===== */
+/** Largo máximo del mensaje de pedido (WhatsApp acepta ~2000 caracteres). */
+const MSG_MAX = 1800;
+
+function renderSiteInfo(){
+  const values = siteStrings();
+  document.querySelectorAll("[data-site]").forEach(el => {
+    const v = values[el.dataset.site];
+    if (v != null) el.textContent = v;
+  });
+
+  // Horarios: un <li> por bloque definido en SITE.hours
+  document.querySelectorAll("[data-hours]").forEach(ul => {
+    ul.innerHTML = hoursItems().map(h =>
+      `<li><span>${esc(h.label)}</span><span>${esc(h.range)}</span></li>`
+    ).join("");
+  });
+
+  // Enlaces: un único lugar (SITE) define número, mapa e Instagram
   document.querySelectorAll("[data-wa-link]").forEach(a => a.setAttribute("href", waUrl()));
   document.querySelectorAll("[data-map-link]").forEach(a => a.setAttribute("href", mapsUrl()));
+  document.querySelectorAll("[data-ig-link]").forEach(a => a.setAttribute("href", SITE.instagram));
 
+  // JSON-LD generado desde SITE (el bloque estático del HTML se descarta)
+  const ld = document.getElementById("ld");
+  if (ld) ld.textContent = JSON.stringify(buildJsonLd(), null, 2);
+}
+
+/* ===== Init ===== */
+function init(){
+  renderSiteInfo();
   renderTabs();
   renderMenu();
   renderCart();

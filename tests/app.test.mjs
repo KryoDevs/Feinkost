@@ -88,3 +88,79 @@ test("buildOrderMessage omite nombre/notas vacíos y salta ítems inválidos", (
   assert.doesNotMatch(msg, /fantasma/);
   assert.match(msg, /Total: \$4\.500/);
 });
+
+/* ===== Fase 1: SITE como única fuente de verdad ===== */
+import {
+  SITE, address, localityLine, fullLocality, waUrl, waUrlWithText, mapsUrl,
+  hoursItems, hoursSummary, siteStrings, buildJsonLd,
+} from "../app.js";
+
+test("SITE concentra los datos del negocio", () => {
+  assert.equal(SITE.wa, "56949063435");
+  assert.equal(SITE.waDisplay, "+56 9 4906 3435");
+  assert.ok(SITE.street && SITE.number && SITE.locality && SITE.region);
+  assert.ok(Array.isArray(SITE.hours) && SITE.hours.length === 2);
+  assert.ok(SITE.instagram.startsWith("https://"));
+});
+
+test("derivados de SITE: dirección, localidad y URLs", () => {
+  assert.equal(address(), "Av. Vicuña Mackenna 829");
+  assert.equal(localityLine(), "Paillaco, Los Ríos");
+  assert.equal(fullLocality(), "Paillaco, Los Ríos, Chile");
+  assert.equal(waUrl(), "https://wa.me/56949063435");
+  assert.equal(waUrlWithText("hola"), "https://wa.me/56949063435?text=hola");
+  assert.match(mapsUrl(), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=-40\.0700153,-72\.8667365$/);
+});
+
+test("horarios derivados de SITE", () => {
+  assert.deepEqual(hoursItems(), [
+    { label: "Lunes a viernes", range: "10:00 – 22:30" },
+    { label: "Sábado y domingo", range: "16:30 – 22:30" },
+  ]);
+  assert.equal(hoursSummary(), "Lun–vie 10:00–22:30 · Sáb–dom 16:30–22:30");
+});
+
+test("siteStrings expone todas las claves usadas por [data-site] en index.html", () => {
+  const s = siteStrings();
+  for (const k of ["name","waDisplay","address","street","localityLine","localityFull",
+                   "instagramHandle","hoursSummary","footerLine"]) {
+    assert.equal(typeof s[k], "string");
+    assert.ok(s[k].length > 0, `${k} no vacío`);
+  }
+  assert.equal(s.footerLine, "Feinkost Foodtruck · Paillaco, Los Ríos, Chile");
+});
+
+test("buildJsonLd genera FoodEstablishment coherente con SITE", () => {
+  const ld = buildJsonLd();
+  assert.equal(ld["@type"], "FoodEstablishment");
+  assert.equal(ld.name, SITE.name);
+  assert.equal(ld.telephone, "+56949063435");
+  assert.equal(ld.address.streetAddress, "Av. Vicuña Mackenna 829");
+  assert.equal(ld.address.addressLocality, "Paillaco");
+  assert.equal(ld.geo.latitude, SITE.lat);
+  assert.equal(ld.geo.longitude, SITE.lng);
+  assert.equal(ld.openingHoursSpecification.length, 2);
+  assert.ok(ld.hasMenu && ld.servesCuisine && ld.priceRange);
+  assert.ok(ld.sameAs.includes(SITE.instagram));
+  // Debe ser serializable a JSON (es lo que escribe renderSiteInfo)
+  assert.doesNotThrow(() => JSON.stringify(ld));
+});
+
+test("index.html no duplica datos del negocio (usa marcadores data-site)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  // El número de WhatsApp solo puede aparecer como texto de respaldo en los
+  // <b data-site="waDisplay">, nunca en un href hardcodeado.
+  assert.doesNotMatch(html, /href="https:\/\/wa\.me\/\d+"/);
+  assert.match(html, /data-site="waDisplay"/);
+  assert.match(html, /data-site="address"/);
+  assert.match(html, /data-hours/);
+  assert.match(html, /data-map-link/);
+  assert.match(html, /data-ig-link/);
+  // JSON-LD se genera desde app.js: el bloque del HTML empieza vacío
+  assert.match(html, /<script type="application\/ld\+json" id="ld">\{\}<\/script>/);
+  // CSS separado e imágenes con dimensiones
+  assert.match(html, /<link rel="stylesheet" href="styles\.css">/);
+  assert.doesNotMatch(html, /<style>/);
+  assert.doesNotMatch(html, /style="/);
+});

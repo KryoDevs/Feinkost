@@ -14,219 +14,15 @@
 <meta name="twitter:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta name="twitter:description" content="Handrolls, onigiris, sushi burger, ramen y más en Paillaco. Pedidos por WhatsApp.">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FoodEstablishment",
-  "name": "Feinkost Foodtruck",
-  "description": "Comida asiática en Paillaco: handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante. Pedidos por WhatsApp.",
-  "telephone": "+56949063435",
-  "url": "https://wa.me/56949063435",
-  "address": {
-    "@type": "PostalAddress",
-    "streetAddress": "Av. Vicuña Mackenna 829",
-    "addressLocality": "Paillaco",
-    "addressRegion": "Los Ríos",
-    "addressCountry": "CL"
-  },
-  "geo": {"@type": "GeoCoordinates", "latitude": -40.0700153, "longitude": -72.8667365},
-  "openingHoursSpecification": [
-    {"@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday"], "opens": "10:00", "closes": "22:30"},
-    {"@type": "OpeningHoursSpecification", "dayOfWeek": ["Saturday","Sunday"], "opens": "16:30", "closes": "22:30"}
-  ]
-}
-</script>
-<style>
-  *{box-sizing:border-box}
-  :root{
-    --black:#0b0a09; --panel:#16120f; --panel-2:#1e1814; --ink:#fbf4ec; --muted:#b8aa9d; --faint:#7d7066;
-    --red:#d31820; --red-2:#a80f16; --gold:#ffc12e; --cream:#fff4e4; --line:#2a221d;
-    --radius:18px; --shadow:0 18px 40px rgba(0,0,0,.35);
-    padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
-    color-scheme:dark;
-  }
-  html{scroll-behavior:smooth;scroll-padding-top:150px}
-  body{margin:0;font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--black);color:var(--ink);line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh}
-  a{color:inherit}
-  button,input,textarea{font:inherit}
-  button{cursor:pointer}
-  :focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:8px}
-  img{display:block;max-width:100%}
-  .wrap{max-width:1120px;margin:0 auto;padding:0 clamp(18px,4vw,40px)}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-
-  /* ===== Cabecera ===== */
-  .top{position:sticky;top:0;z-index:50;background:rgba(11,10,9,.88);backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid var(--line)}
-  .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;height:72px}
-  .brand{display:flex;align-items:center;gap:12px;text-decoration:none;min-width:0}
-  .brand img{width:46px;height:46px;flex:none}
-  .brand b{display:block;font-size:1rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;line-height:1.1}
-  .brand small{display:block;margin-top:3px;font-size:.68rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
-  .nav{display:flex;align-items:center;gap:2px}
-  .nav a{color:var(--muted);text-decoration:none;font-size:.92rem;font-weight:500;padding:9px 14px;border-radius:999px;transition:color .2s,background .2s}
-  .nav a:hover{color:var(--ink);background:var(--panel-2)}
-  .cart-btn{margin-left:8px;display:inline-flex;align-items:center;gap:10px;background:var(--gold);color:#120d08;border:0;border-radius:999px;padding:10px 12px 10px 18px;font-weight:800;font-size:.95rem;transition:transform .15s,box-shadow .2s}
-  .cart-btn:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(255,193,46,.25)}
-  .cart-btn .n{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:#120d08;color:var(--gold);font-size:.8rem;font-weight:800}
-
-  /* ===== Hero ===== */
-  .hero{position:relative;overflow:hidden;padding:clamp(56px,9vw,112px) 0 clamp(64px,8vw,104px)}
-  .hero::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 70% at 85% 0%,rgba(211,24,32,.32),transparent 70%),radial-gradient(40% 60% at 0% 100%,rgba(255,193,46,.10),transparent 70%);pointer-events:none}
-  .hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(32px,5vw,64px);align-items:center}
-  .pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,193,46,.35);color:var(--gold);font-size:.76rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
-  .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px rgba(255,193,46,.2)}
-  h1{margin:22px 0 18px;font-size:clamp(2.8rem,7.4vw,5.2rem);line-height:.95;font-weight:900;letter-spacing:-.025em}
-  h1 .accent{color:var(--red)}
-  .lead{margin:0 0 32px;max-width:48ch;font-size:clamp(1.02rem,1.5vw,1.18rem);color:var(--muted)}
-  .actions{display:flex;flex-wrap:wrap;gap:12px}
-  .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 26px;border-radius:999px;font-weight:800;font-size:1rem;text-decoration:none;border:2px solid transparent;transition:transform .15s,background .2s,border-color .2s}
-  .btn:hover{transform:translateY(-2px)}
-  .btn-primary{background:var(--red);color:#fff;box-shadow:0 12px 28px rgba(211,24,32,.35)}
-  .btn-primary:hover{background:var(--red-2)}
-  .btn-ghost{border-color:rgba(251,244,236,.25);color:var(--ink)}
-  .btn-ghost:hover{border-color:var(--gold);color:var(--gold)}
-  .hero-logo{position:relative;display:grid;place-items:center}
-  .hero-logo::before{content:"";position:absolute;width:88%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(255,244,228,.14),transparent 70%)}
-  .hero-logo img{position:relative;width:min(440px,88%);height:auto;filter:drop-shadow(0 26px 46px rgba(0,0,0,.55));animation:float 7s ease-in-out infinite}
-  @keyframes float{50%{transform:translateY(-10px)}}
-
-  /* ===== Barra de información ===== */
-  .facts{background:var(--panel);border-block:1px solid var(--line)}
-  .facts .wrap{display:grid;grid-template-columns:repeat(3,1fr)}
-  .fact{display:flex;align-items:center;gap:14px;padding:22px 0;text-decoration:none}
-  .fact + .fact{padding-left:24px;border-left:1px solid var(--line)}
-  .fact-ico{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:14px;background:var(--panel-2);color:var(--gold)}
-  .fact-ico svg{width:22px;height:22px}
-  .fact small{display:block;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:700}
-  .fact b{display:block;font-size:.98rem;font-weight:700;margin-top:2px}
-  a.fact:hover b{color:var(--gold)}
-
-  /* ===== Secciones ===== */
-  section{padding:clamp(64px,9vw,104px) 0 0}
-  .eyebrow{margin:0 0 10px;font-size:.74rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--red);display:flex;align-items:center;gap:10px}
-  .eyebrow::before{content:"";width:22px;height:2px;background:currentColor;border-radius:2px}
-  h2{margin:0;font-size:clamp(2.1rem,4.6vw,3rem);font-weight:900;letter-spacing:-.02em;line-height:1.05}
-  .section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:28px}
-  .section-head p{margin:10px 0 0;color:var(--muted);max-width:52ch}
-
-  /* ===== Menú ===== */
-  .tabs{position:sticky;top:72px;z-index:40;background:rgba(11,10,9,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);margin:0 calc(-1 * clamp(18px,4vw,40px));padding:14px clamp(18px,4vw,40px);display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
-  .tabs::-webkit-scrollbar{display:none}
-  .tab{flex:none;border:1px solid var(--line);background:var(--panel);color:var(--muted);padding:10px 18px;border-radius:999px;font-size:.92rem;font-weight:600;transition:all .2s}
-  .tab:hover{color:var(--ink);border-color:#3b3129}
-  .tab[aria-selected="true"]{background:var(--ink);color:var(--black);border-color:var(--ink)}
-  .menu-block{margin-top:36px}
-  .menu-block h3{margin:0 0 16px;font-size:1.15rem;font-weight:800;display:flex;align-items:center;gap:12px}
-  .menu-block h3 span{font-size:.78rem;font-weight:700;color:var(--faint);letter-spacing:.04em}
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
-  .card{position:relative;display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;transition:transform .25s,border-color .25s,box-shadow .25s}
-  .card:hover{transform:translateY(-4px);border-color:#3b3129;box-shadow:var(--shadow)}
-  .card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-  .card h4{margin:0;font-size:1.06rem;font-weight:800;line-height:1.3}
-  .price{font-weight:800;font-size:1.02rem;color:var(--gold);white-space:nowrap;font-variant-numeric:tabular-nums}
-  .card p{margin:0;color:var(--muted);font-size:.93rem;line-height:1.5}
-  .card-foot{margin-top:auto;padding-top:14px;display:flex;justify-content:flex-end}
-  .add{display:inline-flex;align-items:center;gap:8px;background:var(--red);color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;font-size:.92rem;transition:background .2s,transform .15s}
-  .add:hover{background:var(--red-2)}
-  .add:active{transform:scale(.97)}
-  .stepper{display:inline-flex;align-items:center;background:var(--panel-2);border:1px solid var(--line);border-radius:999px;overflow:hidden}
-  .stepper button{width:42px;height:42px;background:transparent;border:0;color:var(--ink);font-size:1.25rem;line-height:1;transition:background .2s}
-  .stepper button:hover{background:var(--line)}
-  .stepper span{min-width:30px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
-
-  .card-img{width:calc(100% + 44px);margin:-22px -22px 4px;aspect-ratio:4/3;object-fit:cover;display:block;border-radius:var(--radius) var(--radius) 0 0;background:var(--panel-2)}
-  .card.has-img{padding-top:0}
-  .card.has-img .card-body{display:flex;flex-direction:column;gap:10px;flex:1}
-
-  /* ===== Destacado ===== */
-  .feature{margin-top:44px;position:relative;overflow:hidden;border-radius:28px;background:linear-gradient(120deg,var(--red) 0%,var(--red-2) 100%);padding:clamp(28px,5vw,52px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center}
-  .feature::after{content:"";position:absolute;right:-80px;top:-80px;width:280px;height:280px;border-radius:50%;background:rgba(255,255,255,.08)}
-  .feature .eyebrow{color:var(--gold)}
-  .feature h3{margin:0 0 10px;font-size:clamp(1.9rem,4vw,2.6rem);font-weight:900;letter-spacing:-.02em;line-height:1.05}
-  .feature p{margin:0;max-width:52ch;color:#ffe6e1;font-size:1.02rem}
-  .feature .side{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
-  .feature .price-big{font-size:2.2rem;font-weight:900;color:var(--gold);letter-spacing:-.01em}
-  .btn-gold{background:var(--gold);color:#120d08;border:0;border-radius:999px;padding:14px 24px;font-weight:800;transition:transform .15s}
-  .btn-gold:hover{transform:translateY(-2px)}
-
-  /* ===== Ubicación ===== */
-  .map{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:0;background:var(--panel);border:1px solid var(--line);border-radius:28px;overflow:hidden}
-  .map-info{padding:clamp(26px,4vw,44px);display:flex;flex-direction:column;gap:22px}
-  .map-info h3{margin:0;font-size:1.5rem;font-weight:900;letter-spacing:-.01em}
-  .map-info p{margin:0;color:var(--muted)}
-  .hours{display:grid;gap:10px;margin:0;padding:0;list-style:none}
-  .hours li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px dashed var(--line);font-size:.95rem}
-  .hours li span:last-child{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
-  .hours-note{font-size:.84rem;color:var(--faint)}
-  .map-art{position:relative;min-height:320px;background:#221c18}
-  .map-art svg{position:absolute;inset:0;width:100%;height:100%}
-  .map-art .go{position:absolute;right:16px;bottom:16px;display:inline-flex;align-items:center;gap:8px;background:var(--gold);color:#120d08;padding:12px 18px;border-radius:999px;font-weight:800;text-decoration:none;box-shadow:0 10px 24px rgba(0,0,0,.4)}
-
-  /* ===== Contacto ===== */
-  .contact{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
-  .contact a.c{display:flex;flex-direction:column;gap:6px;padding:24px;border-radius:var(--radius);background:var(--panel);border:1px solid var(--line);text-decoration:none;transition:border-color .2s,transform .2s}
-  .contact a.c:hover{border-color:var(--gold);transform:translateY(-3px)}
-  .contact small{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:700}
-  .contact b{font-size:1.05rem;font-weight:800}
-  .contact span{color:var(--muted);font-size:.92rem}
-
-  footer{margin-top:96px;border-top:1px solid var(--line);padding:32px 0 calc(32px + env(safe-area-inset-bottom,0px));color:var(--faint);font-size:.88rem}
-  footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-  footer strong{color:var(--ink);font-weight:700}
-
-  /* ===== Pedido ===== */
-  .sticky-order{position:fixed;left:0;right:0;bottom:0;z-index:60;display:none;padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));pointer-events:none;justify-content:center}
-  .sticky-order.show{display:flex}
-  .sticky-order button{pointer-events:auto;width:min(620px,100%);display:flex;justify-content:space-between;align-items:center;gap:12px;background:#25d366;color:#06250f;border:0;border-radius:18px;padding:16px 20px;font-weight:800;font-size:1rem;box-shadow:0 16px 36px rgba(0,0,0,.5)}
-  .sticky-order .tot{font-variant-numeric:tabular-nums}
-  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.66);opacity:0;pointer-events:none;transition:opacity .25s;z-index:70}
-  .scrim.show{opacity:1;pointer-events:auto}
-  .drawer{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;max-height:88vh;overflow:auto;background:#1a1512;color:var(--ink);border-radius:26px 26px 0 0;padding:24px 24px calc(24px + env(safe-area-inset-bottom,0px));z-index:80;transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);box-shadow:0 -16px 50px rgba(0,0,0,.55)}
-  .drawer.open{transform:translateY(0)}
-  .drawer-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-  .drawer h2{font-size:1.5rem}
-  .close{width:40px;height:40px;border-radius:50%;border:0;background:var(--line);color:var(--ink);font-size:1.05rem}
-  .line{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}
-  .line b{display:block;font-weight:700}
-  .line small{color:var(--muted);font-size:.88rem}
-  .sum{display:flex;justify-content:space-between;align-items:baseline;padding:18px 0 4px;font-size:1.2rem;font-weight:800}
-  .sum span:last-child{font-variant-numeric:tabular-nums;font-size:1.5rem;font-weight:900;color:var(--gold)}
-  label{display:block;margin:16px 0 8px;font-size:.84rem;font-weight:700;color:var(--muted)}
-  input,textarea{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);transition:border-color .2s}
-  input:focus,textarea:focus{outline:none;border-color:var(--gold)}
-  .send{width:100%;margin-top:22px;background:#25d366;color:#06250f;border:0;border-radius:16px;padding:17px;font-weight:800;font-size:1.02rem;transition:transform .15s}
-  .send:hover{transform:translateY(-1px)}
-  .empty{padding:36px 0;text-align:center;color:var(--muted)}
-  .toast{position:fixed;left:50%;bottom:104px;transform:translate(-50%,16px);background:var(--cream);color:#120d08;padding:11px 20px;border-radius:999px;font-size:.9rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:90;white-space:nowrap;box-shadow:0 10px 24px rgba(0,0,0,.4)}
-  .toast.show{opacity:1;transform:translate(-50%,0)}
-
-  /* ===== Responsive ===== */
-  @media (max-width:900px){
-    .hero .wrap{grid-template-columns:1fr}
-    .hero-logo{order:-1}
-    .hero-logo img{width:min(260px,62vw)}
-    .map{grid-template-columns:1fr}
-    .map-art{min-height:280px}
-    .feature{grid-template-columns:1fr}
-    .contact{grid-template-columns:1fr}
-  }
-  @media (max-width:720px){
-    .nav a{display:none}
-    .brand small{display:none}
-    .facts .wrap{grid-template-columns:1fr}
-    .fact{padding:18px 0}
-    .fact + .fact{padding-left:0;border-left:0;border-top:1px solid var(--line)}
-    .tabs{top:72px}
-  }
-  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-</style>
+<script type="application/ld+json" id="ld">{}</script>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#inicio" aria-label="Feinkost Foodtruck, ir al inicio">
-      <img src="logo.svg" alt="Logo de Feinkost Foodtruck">
+      <img src="logo.svg" alt="Logo de Feinkost Foodtruck" width="46" height="46">
       <span><b>Feinkost</b><small>Foodtruck · Paillaco</small></span>
     </a>
     <nav class="nav" aria-label="Principal">
@@ -249,7 +45,7 @@
         <a class="btn btn-ghost" href="#ubicacion">Cómo llegar</a>
       </div>
     </div>
-    <div class="hero-logo"><img src="logo.svg" alt="" aria-hidden="true"></div>
+    <div class="hero-logo"><img src="logo.svg" alt="" aria-hidden="true" width="440" height="440"></div>
   </div>
 </div>
 
@@ -257,15 +53,15 @@
   <div class="wrap">
     <a class="fact" role="listitem" href="#ubicacion">
       <span class="fact-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>
-      <span><small>Dónde</small><b>Av. Vicuña Mackenna 829</b></span>
+      <span><small>Dónde</small><b data-site="address">Av. Vicuña Mackenna 829</b></span>
     </a>
     <a class="fact" role="listitem" href="#ubicacion">
       <span class="fact-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-      <span><small>Horario</small><b>Lun–vie 10:00–22:30</b></span>
+      <span><small>Horario</small><b data-site="hoursSummary">Horarios</b></span>
     </a>
     <a class="fact" role="listitem" data-wa-link target="_blank" rel="noopener noreferrer">
       <span class="fact-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
-      <span><small>Pedidos</small><b>+56 9 4906 3435</b></span>
+      <span><small>Pedidos</small><b data-site="waDisplay">+56 9 4906 3435</b></span>
     </a>
   </div>
 </div>
@@ -289,7 +85,7 @@
         <p>Arroz de sushi en formato hamburguesa, con base de queso Philadelphia, palta, cebollín y pimiento rojo. Elige pollo mechado o apanado, camarón o salmón.</p>
       </div>
       <div class="side">
-        <div class="price-big">$6.900</div><p class="extras" style="margin:0;font-size:.88rem;opacity:.9">Extras: cebollín, pimiento rojo y pepino $500 · palta $700</p>
+        <div class="price-big">$6.900</div><p class="extras">Extras: cebollín, pimiento rojo y pepino $500 · palta $700</p>
         <button class="btn-gold" type="button" data-add="sb1">Agregar al pedido</button>
       </div>
     </div>
@@ -301,18 +97,15 @@
         <p class="eyebrow">Visítanos</p>
         <h2 id="map-t">Dónde estamos</h2>
       </div>
-      <p>Estamos en Paillaco, Los Ríos. Te esperamos.</p>
+      <p>Estamos en <span data-site="localityLine">Paillaco, Los Ríos</span>. Te esperamos.</p>
     </div>
     <div class="map">
       <div class="map-info">
         <div>
-          <h3>Av. Vicuña Mackenna 829</h3>
-          <p>Paillaco, Los Ríos, Chile</p>
+          <h3 data-site="address">Av. Vicuña Mackenna 829</h3>
+          <p data-site="localityFull">Paillaco, Los Ríos, Chile</p>
         </div>
-        <ul class="hours">
-          <li><span>Lunes a viernes</span><span>10:00 – 22:30</span></li>
-          <li><span>Sábado y domingo</span><span>16:30 – 22:30</span></li>
-        </ul>
+        <ul class="hours" data-hours></ul>
         <p class="hours-note">Horarios según Google Maps. Confirma por WhatsApp antes de venir.</p>
       </div>
       <div class="map-art">
@@ -336,7 +129,7 @@
     </div>
   </section>
 
-  <section id="contacto" aria-labelledby="ct-t" style="padding-bottom:0">
+  <section id="contacto" aria-labelledby="ct-t">
     <div class="section-head">
       <div>
         <p class="eyebrow">Contacto</p>
@@ -345,13 +138,13 @@
     </div>
     <div class="contact">
       <a class="c" data-wa-link target="_blank" rel="noopener noreferrer">
-        <small>WhatsApp</small><b>+56 9 4906 3435</b><span>Pedidos y consultas</span>
+        <small>WhatsApp</small><b data-site="waDisplay">+56 9 4906 3435</b><span>Pedidos y consultas</span>
       </a>
-      <a class="c" href="https://www.instagram.com/feinkost_foodtruck" target="_blank" rel="noopener">
-        <small>Instagram</small><b>@feinkost_foodtruck</b><span>Novedades y promociones</span>
+      <a class="c" data-ig-link target="_blank" rel="noopener">
+        <small>Instagram</small><b data-site="instagramHandle">@feinkost_foodtruck</b><span>Novedades y promociones</span>
       </a>
       <a class="c" href="#ubicacion">
-        <small>Dirección</small><b>Vicuña Mackenna 829</b><span>Paillaco, Los Ríos</span>
+        <small>Dirección</small><b data-site="street">Vicuña Mackenna 829</b><span data-site="localityLine">Paillaco, Los Ríos</span>
       </a>
     </div>
   </section>
@@ -359,7 +152,7 @@
 
 <footer>
   <div class="wrap">
-    <span><strong>Feinkost Foodtruck</strong> · Paillaco, Los Ríos, Chile</span>
+    <span><strong data-site="name">Feinkost Foodtruck</strong> · <span data-site="localityFull">Paillaco, Los Ríos, Chile</span></span>
     <span>© 2026</span>
   </div>
 </footer>
