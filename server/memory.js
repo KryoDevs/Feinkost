@@ -27,6 +27,7 @@ function seedMenu() {
       mem.items.push({
         id: it.id, category_key: c.k, name: it.n, description: it.d || "", price: it.p,
         img: it.img || null, featured: !!it.featured, available: it.available !== false, position: ii,
+        build_min: it.build ? it.build.min : null, build_max: it.build ? it.build.max : null,
         updated_at: new Date().toISOString(),
       });
       (it.variants || []).forEach((v, vi) =>

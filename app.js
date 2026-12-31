@@ -302,7 +302,48 @@ export function buildOfferCatalog(cats = CATS, site = SITE){
  *   variants: [{id,n,p}] → opción obligatoria; p = delta sobre el precio base
  *   extras:   [{id,n,p}] → opciones opcionales acumulables
  */
+/* ===== «Arma el tuyo»: ingredientes compartidos por los tres armados =====
+ * Cada armado (roll, handroll, sushi) es un ítem con:
+ *   build: {min, max}  → hay que elegir entre min y max ingredientes (extras)
+ *   variants           → preparación / tamaño / proteína (una obligatoria)
+ *   extras             → catálogo de ingredientes a elegir
+ * El precio es base + variante + ingredientes; se valida en cliente y servidor. */
+const ARMA = [
+  {id:"salmon", n:"Salmón", p:2000},
+  {id:"camaron", n:"Camarón", p:1000},
+  {id:"atun", n:"Atún", p:1000},
+  {id:"pollo-apanado", n:"Pollo apanado", p:800},
+  {id:"kanikama", n:"Kanikama", p:500},
+  {id:"queso", n:"Queso Philadelphia", p:500},
+  {id:"palta", n:"Palta", p:700},
+  {id:"cebollin", n:"Cebollín", p:500},
+  {id:"pimiento", n:"Pimiento rojo", p:500},
+  {id:"pepino", n:"Pepino", p:300},
+  {id:"lechuga", n:"Lechuga", p:300},
+];
+const arma = filter => ARMA.filter(e => !filter || !filter.includes(e.id)).map(e => ({...e}));
+
 export const CATS = [
+  {k:"tal", n:"Arma el tuyo", items:[
+    {id:"myroll", img:"california.webp", n:"Arma tu roll", p:3900,
+     d:"10 cortes a tu gusto: elige la preparación y de 2 a 4 ingredientes.",
+     build:{min:2, max:4},
+     variants:[{id:"clasico", n:"Clásico (arroz y nori)", p:0},{id:"frito", n:"Frito en panko", p:1000}],
+     extras:arma()},
+    {id:"myhandroll", img:"handroll-queso.webp", n:"Arma tu handroll", p:2900,
+     d:"Handroll con lo que tú elijas: normal o XL, con 2 o 3 ingredientes.",
+     build:{min:2, max:3},
+     variants:[{id:"normal", n:"Normal", p:0},{id:"xl", n:"XL", p:3000}],
+     extras:arma()},
+    {id:"mysushi", img:"sushiburger.webp", n:"Arma tu sushi", p:5900,
+     d:"Sushi burger a tu gusto: elige la proteína y de 2 a 4 ingredientes. Incluye papas fritas.",
+     build:{min:2, max:4},
+     variants:[
+       {id:"pollo-mechado", n:"Pollo mechado", p:0},
+       {id:"pollo-apanado", n:"Pollo apanado", p:0},
+       {id:"camaron", n:"Camarón", p:1000},
+       {id:"salmon", n:"Salmón ahumado o fresco", p:2000}],
+     extras:arma(["camaron","salmon","pollo-apanado"])}]},
   {k:"rolls", n:"Rolls especiales", items:[
     {id:"r1",img:"california.webp",n:"California Rolls",p:4500,d:"Palta, pepino, sésamo y kanikama. 10 cortes."},
     {id:"r2",img:"futomaki.webp",n:"Futomaki Rolls",p:6000,d:"Queso Philadelphia, pepino, camarón, atún, kanikama y palta. 10 cortes."},
@@ -381,6 +422,8 @@ export const normalize = s => String(s).normalize("NFD").replace(/[\u0300-\u036f
 export const categoryOf = key => activeCats().find(c => c.k === key) || null;
 export const isFeatured = item => item.featured === true;
 export const isAvailable = item => item.available !== false;
+/** ¿Es un armado «a tu gusto» (con rango de ingredientes obligatorio)? */
+export const isBuild = item => !!(item && item.build);
 
 /** Busca una variante por id; null si el ítem no tiene variantes o el id no existe. */
 export function findVariant(item, variantId){
@@ -415,6 +458,17 @@ export function parseCartKey(key){
 }
 
 /** Precio unitario de una línea (base + variante + extras). */
+/** Precio mínimo de un armado: base + variante más barata + los `min` ingredientes más baratos. */
+export function minPrice(item){
+  if (!isBuild(item)) return item.p;
+  const varMin = (item.variants && item.variants.length)
+    ? Math.min(...item.variants.map(v => v.p || 0))
+    : 0;
+  const ing = (item.extras || []).map(e => e.p || 0).sort((a,b) => a - b)
+    .slice(0, item.build.min).reduce((a, b) => a + b, 0);
+  return item.p + varMin + ing;
+}
+
 export function unitPrice(item, variantId, extraIds){
   if (!item) return 0;
   let price = item.p;
@@ -437,7 +491,8 @@ export function lineLabel(key){
   if (v) parts.push(v.n);
   if (extras.length){
     const names = extras.map(ex => (findExtra(item, ex) || {n: ex}).n);
-    parts.push("+ " + names.join(", "));
+    // En los armados «a tu gusto» los extras son los ingredientes elegidos
+    parts.push((isBuild(item) ? "" : "+ ") + names.join(", "));
   }
   return parts.join(" · ");
 }
@@ -452,6 +507,7 @@ export function resolveLine(key){
     key, id, item, variant, extras,
     variantName: v ? v.n : null,
     extraNames: extras.map(ex => (findExtra(item, ex) || {n: ex}).n),
+    isBuild: isBuild(item),
     label: lineLabel(key),
     unit: unitPrice(item, variant, extras),
     available: isAvailable(item),
@@ -467,13 +523,49 @@ export function resolveLine(key){
  * - extra desconocido → se ignora (no invalida)
  */
 export function canOrder(key){
-  const {id, variant} = parseCartKey(key);
+  const {id, variant, extras} = parseCartKey(key);
   const item = findItem(id);
   if (!item || !isAvailable(item)) return false;
   const hasVariants = !!(item.variants && item.variants.length);
   if (hasVariants && !findVariant(item, variant)) return false;
   if (!hasVariants && variant) return false;
+  if (isBuild(item)){
+    // Ingredientes: solo cuentan los que existen, sin duplicados
+    const valid = new Set(extras.filter(ex => findExtra(item, ex)));
+    if (valid.size < item.build.min || valid.size > item.build.max) return false;
+  }
   return true;
+}
+
+/* ===== Armados «a tu gusto»: textos y validación (puro, testeable) ===== */
+/** Cuántos ingredientes válidos tiene una línea de armado. */
+export function buildCount(item, extraIds){
+  if (!isBuild(item)) return 0;
+  return new Set((extraIds || []).filter(ex => findExtra(item, ex))).size;
+}
+
+/** ¿La selección de ingredientes cumple el rango del armado? */
+export const buildOk = (item, extraIds) => {
+  if (!isBuild(item)) return true;
+  const n = buildCount(item, extraIds);
+  return n >= item.build.min && n <= item.build.max;
+};
+
+/** Mensaje de ayuda con lo que falta / lo que sobra. */
+export function buildHint(item, extraIds){
+  if (!isBuild(item)) return "";
+  const {min, max} = item.build;
+  const n = buildCount(item, extraIds);
+  if (n < min) return `Elige ${min - n} ingrediente${min - n === 1 ? "" : "s"} más (mínimo ${min}).`;
+  if (n > max) return `Máximo ${max} ingredientes.`;
+  return `${n} de ${max} ingredientes · mínimo ${min}`;
+}
+
+/** Mensaje corto para el contador en vivo del configurador. */
+export function buildCountLabel(build, n){
+  if (n < build.min) return `Elige ${build.min - n} más · mínimo ${build.min}, máximo ${build.max}`;
+  if (n >= build.max) return `${n} de ${build.max} · máximo alcanzado`;
+  return `${n} de ${build.max} · mínimo ${build.min}`;
 }
 
 export function computeTotals(cart){
@@ -653,7 +745,7 @@ function cardHTML(m, catKey){
   return `<article class="card${m.img ? " has-img" : ""}${out ? " is-out" : ""}" data-card="${esc(m.id)}" data-cat="${esc(catKey)}">
     ${pic}
     <div class="card-body">
-      <div class="card-top"><h4>${esc(m.n)}</h4><span class="price">${fmt(m.p)}</span></div>
+      <div class="card-top"><h4>${esc(m.n)}</h4><span class="price">${isBuild(m) ? `<small>Desde</small> ${fmt(minPrice(m))}` : fmt(m.p)}</span></div>
       <p>${esc(m.d)}</p>
       ${badges ? `<div class="badges">${badges}</div>` : ""}
       <div class="card-foot">${controlHTML(m)}</div>
@@ -670,7 +762,7 @@ function controlHTML(m){
     const n = countForItem(m.id);
     return `<div class="add-wrap">
       <button type="button" class="add add-config" data-config="${esc(m.id)}" aria-haspopup="dialog">${n ? `Editar (${n})` : "+ Agregar"}</button>
-      <small class="add-hint">Elegir opciones</small>
+      <small class="add-hint">${isBuild(m) ? "Arma el tuyo" : "Elegir opciones"}</small>
     </div>`;
   }
 
@@ -760,7 +852,7 @@ let configState = null; // {id, variant, extras:Set, editKey?}
 let configFallback = null; // foco alternativo si el botón original desapareció
 const FOCUSABLE = "button, input, textarea, select, a[href], [tabindex]:not([tabindex='-1'])";
 
-function openConfig(id, variant = null, extras = null, opts = {}){
+export function openConfig(id, variant = null, extras = null, opts = {}){
   const m = findItem(id);
   if (!m || !isAvailable(m)) return;
   lastFocus = document.activeElement;
@@ -785,7 +877,7 @@ function openConfig(id, variant = null, extras = null, opts = {}){
   if (first) first.focus();
 }
 
-function closeConfig(){
+export function closeConfig(){
   const cfg = $("#config");
   if (!cfg.classList.contains("open")) return;
   cfg.classList.remove("open");
@@ -832,15 +924,22 @@ function renderConfig(){
         </label>`).join("")}
     </fieldset>` : "";
 
+  const build = isBuild(m) ? m.build : null;
   const extrasBlock = (m.extras && m.extras.length) ? `
-    <fieldset class="opt-group">
-      <legend>Extras (opcional)</legend>
+    <fieldset class="opt-group"${build ? ` aria-describedby="cfgHint"` : ""}>
+      <legend>${build
+        ? `Ingredientes: elige de ${build.min} a ${build.max}`
+        : "Extras (opcional)"}</legend>
+      ${build ? `<p class="cfg-count" id="cfgCount" aria-live="polite">${esc(buildCountLabel(build, configState.extras.size))}</p>` : ""}
+      <div class="opt-grid">
       ${m.extras.map(e => `
         <label class="opt">
           <input type="checkbox" name="extra" value="${esc(e.id)}" ${configState.extras.has(e.id) ? "checked" : ""}>
           <span class="opt-n">${esc(e.n)}</span>
           <span class="opt-p">+${fmt(e.p)}</span>
         </label>`).join("")}
+      </div>
+      ${build ? `<p class="cfg-hint" id="cfgHint" aria-live="polite"></p>` : ""}
     </fieldset>` : "";
 
   const extraPrices = [...configState.extras]
@@ -870,7 +969,13 @@ function renderConfig(){
 
   $("#cfgAdd").onclick = () => {
     const key = cartKey(configState.id, configState.variant, [...configState.extras]);
-    if (!canOrder(key)){ toast("Elige una opción válida"); return; }
+    if (!canOrder(key)){
+      const mi = findItem(configState.id);
+      toast(isBuild(mi) && !buildOk(mi, [...configState.extras])
+        ? buildHint(mi, [...configState.extras])
+        : "Elige una opción válida");
+      return;
+    }
     const m2 = findItem(configState.id);
     if (configState.editKey){
       // Editar una línea del carrito: conserva la cantidad y elimina la línea vieja
@@ -901,13 +1006,48 @@ function renderConfig(){
       if (c.checked) configState.extras.add(c.value); else configState.extras.delete(c.value);
       refreshConfigPrice();
     }));
+  syncConfigBuild();
 }
 
 function refreshConfigPrice(){
   if (!configState) return;
   const m = findItem(configState.id);
+  const picked = [...configState.extras];
   const el = $("#cfgPrice");
-  if (m && el) el.textContent = fmt(unitPrice(m, configState.variant, [...configState.extras]));
+  if (m && el) el.textContent = fmt(unitPrice(m, configState.variant, picked));
+  if (!m || !isBuild(m)) return;
+
+  // Contador en vivo, ayuda y estado del botón de agregar
+  const n = buildCount(m, picked);
+  const ok = buildOk(m, picked);
+  const count = $("#cfgCount");
+  const hint = $("#cfgHint");
+  const add = $("#cfgAdd");
+  if (count){
+    count.textContent = buildCountLabel(m.build, n);
+    count.classList.toggle("is-ok", ok);
+    count.classList.toggle("is-bad", !ok);
+  }
+  if (hint){
+    hint.textContent = ok ? "" : buildHint(m, picked);
+    hint.classList.toggle("is-bad", !ok);
+  }
+  if (add){
+    add.disabled = !ok;
+    add.setAttribute("aria-disabled", ok ? "false" : "true");
+  }
+  // Al llegar al máximo, los ingredientes sin marcar quedan bloqueados
+  const full = n >= m.build.max;
+  document.querySelectorAll('#configBody input[name="extra"]').forEach(cb => {
+    if (!cb.checked) cb.disabled = full;
+  });
+}
+
+/** Estado inicial del bloque de ingredientes tras pintar el configurador. */
+function syncConfigBuild(){
+  if (!configState) return;
+  const m = findItem(configState.id);
+  if (m && isBuild(m)) refreshConfigPrice();
 }
 
 /* ===== API de pedidos (con fallback a WhatsApp directo) ===== */
@@ -1152,7 +1292,7 @@ function renderCart(){
       <div class="line-info">
         <b>${esc(line.item.n)}</b>
         ${line.variantName || line.extraNames.length
-          ? `<small class="line-opts">${[line.variantName, line.extraNames.length ? "+ " + line.extraNames.join(", ") : ""].filter(Boolean).map(esc).join(" · ")}</small>`
+          ? `<small class="line-opts">${[line.variantName, line.extraNames.length ? (line.isBuild ? "" : "+ ") + line.extraNames.join(", ") : ""].filter(Boolean).map(esc).join(" · ")}</small>`
           : ""}
         <small>${cart[key]} × ${fmt(line.unit)}</small>
         ${hasOpts ? `<button type="button" class="linkbtn line-edit" data-edit="${esc(key)}">Editar opciones</button>` : ""}

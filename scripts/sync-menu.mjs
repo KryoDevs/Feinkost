@@ -20,7 +20,9 @@ const out = [
 CATS.forEach((c, ci) => {
   out.push(`insert into public.menu_categories(key, name, position) values (${q(c.k)}, ${q(c.n)}, ${ci});`);
   c.items.forEach((it, ii) => {
-    out.push(`insert into public.menu_items(id, category_key, name, description, price, img, featured, available, position) values (${q(it.id)}, ${q(c.k)}, ${q(it.n)}, ${q(it.d || "")}, ${Number(it.p)}, ${q(it.img || null)}, ${!it.featured ? "false" : "true"}, ${it.available === false ? "false" : "true"}, ${ii});`);
+    const bMin = it.build ? Number(it.build.min) : "null";
+    const bMax = it.build ? Number(it.build.max) : "null";
+    out.push(`insert into public.menu_items(id, category_key, name, description, price, img, featured, available, position, build_min, build_max) values (${q(it.id)}, ${q(c.k)}, ${q(it.n)}, ${q(it.d || "")}, ${Number(it.p)}, ${q(it.img || null)}, ${!it.featured ? "false" : "true"}, ${it.available === false ? "false" : "true"}, ${ii}, ${bMin}, ${bMax});`);
     (it.variants || []).forEach((v, vi) =>
       out.push(`insert into public.menu_options(id, item_id, kind, name, price, position) values (${q(v.id)}, ${q(it.id)}, 'variant', ${q(v.n)}, ${Number(v.p || 0)}, ${vi});`));
     (it.extras || []).forEach((e, ei) =>

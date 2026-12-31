@@ -340,6 +340,17 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .btn-ghost-sm{background:transparent;border:2px solid var(--stroke);color:var(--ink);border-radius:var(--r-pill);padding:10px 18px;font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;min-height:44px}
 .btn-ghost-sm:hover{background:var(--block);color:var(--on-block)}
 .cfg-add{padding:12px 22px;font-size:.86rem}
+.cfg-add:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}
+.opt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.opt-grid .opt{margin-bottom:0}
+.opt:has(input:disabled){opacity:.5;cursor:not-allowed}
+.opt:has(input:disabled):hover{border-color:var(--line-2)}
+.cfg-count{margin:0 0 10px;font-family:var(--f-mono);font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.cfg-count.is-ok{color:var(--ink-2)}
+.cfg-count.is-bad{color:var(--red-2)}
+.cfg-hint{margin:8px 0 0;min-height:1.1em;font-size:.82rem;font-weight:600;color:var(--muted)}
+.cfg-hint.is-bad{color:var(--red-2)}
+.price small{font-family:var(--f-mono);font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:2px}
 
 /* ===== Seguimiento de pedido (API) ===== */
 .order-status{margin:12px 0 4px;padding:13px 16px;border:2px solid var(--stroke);border-left:8px solid var(--gold);border-radius:var(--r-sm);background:var(--paper)}

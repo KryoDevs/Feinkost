@@ -130,16 +130,29 @@ export function validateOrder(body, cats) {
       return fail("invalid_variant", `«${item.n}» no tiene opciones.`);
     }
     const extras = [];
+    const seenExtras = new Set();
     for (const exId of parsed.extras) {
       const ex = findExtra(item, exId);
       if (!ex) return fail("invalid_extra", `Extra no válido para «${item.n}».`);
+      if (seenExtras.has(ex.id)) continue; // duplicado en la clave: se ignora
+      seenExtras.add(ex.id);
       extras.push({ id: ex.id, name: ex.n, price: ex.p || 0 });
+    }
+    // Armados «a tu gusto»: hay que elegir entre build.min y build.max ingredientes
+    if (item.build){
+      const { min, max } = item.build;
+      if (extras.length < min){
+        return fail("build_min", `Elige al menos ${min} ingredientes para «${item.n}».`);
+      }
+      if (extras.length > max){
+        return fail("build_max", `Elige como máximo ${max} ingredientes para «${item.n}».`);
+      }
     }
 
     const unitPrice = item.p + (variant ? (variant.p || 0) : 0) + extras.reduce((a, e) => a + e.price, 0);
     const labelParts = [item.n];
     if (variant) labelParts.push(variant.n);
-    if (extras.length) labelParts.push("+ " + extras.map(e => e.name).join(", "));
+    if (extras.length) labelParts.push((item.build ? "" : "+ ") + extras.map(e => e.name).join(", "));
     const lineKey = [item.id, variant ? variant.id : "-", extras.length ? extras.map(e => e.id).sort().join(",") : "-"].join("|");
     const line = {
       lineKey,
@@ -254,6 +267,10 @@ export function buildCatalog({ categories, items, options }) {
         if (it.available === false) out.available = false;
         if (opts.variants.length) out.variants = opts.variants;
         if (opts.extras.length) out.extras = opts.extras;
+        // Armado «a tu gusto»: rango obligatorio de ingredientes (menu_options kind='extra')
+        if (Number.isInteger(it.build_min) && it.build_min > 0){
+          out.build = { min: it.build_min, max: Number.isInteger(it.build_max) ? it.build_max : it.build_min };
+        }
         return out;
       }),
   })).filter(c => c.items.length > 0);
