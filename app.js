@@ -221,11 +221,11 @@ export function buildJsonLd(site = SITE){
  * Incluye variantes y extras como ofertas anidadas con su precio adicional.
  */
 export function buildOfferCatalog(cats = CATS, site = SITE){
-  const offersFor = opts => (opts || []).map(o => ({
-    "@type": "Offer",
+  // Variantes: cada una es un MenuItem con su precio final (base + recargo)
+  const variantItems = (it, opts) => (opts || []).map(o => ({
+    "@type": "MenuItem",
     name: o.n,
-    price: o.p || 0,
-    priceCurrency: "CLP",
+    offers: { "@type": "Offer", price: it.p + (o.p || 0), priceCurrency: "CLP" },
   }));
   return {
     "@type": "OfferCatalog",
@@ -247,7 +247,7 @@ export function buildOfferCatalog(cats = CATS, site = SITE){
               : "https://schema.org/OutOfStock",
           },
         };
-        if (it.variants && it.variants.length) item.hasMenuItem = offersFor(it.variants);
+        if (it.variants && it.variants.length) item.hasMenuItem = variantItems(it, it.variants);
         if (it.extras && it.extras.length){
           item.addOn = it.extras.map(e => ({
             "@type": "MenuItem",
@@ -837,9 +837,15 @@ let toastTimer;
 let toastAction = null;
 
 /** Muestra un aviso; si se pasa `action` = {label, fn}, el aviso ofrece un botón (p. ej. Deshacer). */
+function armToastTimer(ms){
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, ms);
+}
+
 function toast(msg, action = null){
   const t = $("#toast");
   t.textContent = msg;
+  const ms = action ? 5200 : 1900;
   if (action){
     const b = document.createElement("button");
     b.type = "button";
@@ -847,14 +853,19 @@ function toast(msg, action = null){
     b.textContent = action.label;
     b.onclick = () => { hideToast(); action.fn(); };
     t.appendChild(b);
+    // No cerrar mientras el usuario lee o se mueve con teclado hacia la acción
+    t.onmouseenter = () => clearTimeout(toastTimer);
+    t.onmouseleave = () => armToastTimer(ms);
+    t.onfocusin = () => clearTimeout(toastTimer);
+    t.onfocusout = () => armToastTimer(ms);
   }
   t.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, action ? 5200 : 1900);
+  armToastTimer(ms);
 }
 
 function hideToast(){
   const t = $("#toast");
+  t.onmouseenter = t.onmouseleave = t.onfocusin = t.onfocusout = null;
   t.classList.remove("show");
   t.textContent = "";
 }
@@ -988,15 +999,18 @@ function renderSiteInfo(){
 }
 
 /* ===== Estado abierto/cerrado en vivo ===== */
+const setText = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
+
 function renderOpenStatus(){
   const st = openStatus();
+  const label = statusLabel(st);
+  const detail = statusDetail(st);
   document.querySelectorAll("[data-status]").forEach(el => {
-    el.textContent = statusLabel(st);
-    el.dataset.open = String(st.open);
+    setText(el, label);
+    const open = String(st.open);
+    if (el.dataset.open !== open) el.dataset.open = open;
   });
-  document.querySelectorAll("[data-status-detail]").forEach(el => {
-    el.textContent = statusDetail(st);
-  });
+  document.querySelectorAll("[data-status-detail]").forEach(el => setText(el, detail));
 }
 
 /* ===== Menú móvil (hamburguesa) ===== */
@@ -1104,7 +1118,7 @@ function init(){
       const line = resolveLine(edit.dataset.edit);
       if (line) openConfig(line.id, line.variant, line.extras, {
         editKey: edit.dataset.edit,
-        fallback: $("#openCart"),
+        fallback: $("#drawer").classList.contains("open") ? $("#clearCart") : $("#openCart"),
       });
       return;
     }

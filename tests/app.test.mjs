@@ -468,7 +468,7 @@ test("páginas legales: existen, están enlazadas desde index y son coherentes",
 test("index.html: estado horario, aviso de retiro/IVA y año dinámico", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /data-status aria-live="polite"/);
+  assert.match(html, /class="status-live" aria-live="polite"><em class="status" data-status>/);
   assert.match(html, /data-status-detail/);
   assert.match(html, /data-site="pickupNote"/);
   assert.match(html, /IVA incluido/);
@@ -543,7 +543,15 @@ test("buildOfferCatalog: secciones, ítems con precio CLP, variantes y extras", 
   assert.equal(sb.offers.price, 6900);
   assert.equal(sb.offers.priceCurrency, "CLP");
   assert.equal(sb.hasMenuItem.length, 4, "variantes del sushi burger");
-  assert.equal(sb.hasMenuItem.find(v => v.name === "Camarón").price, 1000);
+  for (const v of sb.hasMenuItem) {
+    assert.equal(v["@type"], "MenuItem", "cada variante es un MenuItem");
+    assert.equal(v.offers["@type"], "Offer");
+    assert.equal(v.offers.priceCurrency, "CLP");
+    assert.ok(v.offers.price >= sb.offers.price, "precio de variante = base + recargo");
+  }
+  assert.equal(sb.hasMenuItem.find(v => v.name === "Pollo mechado").offers.price, 6900);
+  assert.equal(sb.hasMenuItem.find(v => v.name === "Camarón").offers.price, 7900);
+  assert.equal(sb.hasMenuItem.find(v => v.name === "Salmón ahumado o fresco").offers.price, 8900);
   assert.ok(sb.addOn.some(e => e.name === "Palta" && e.offers.price === 700));
   // El JSON-LD completo incluye el catálogo
   const ld = buildJsonLd();
@@ -609,5 +617,10 @@ test("styles.css: nuevas piezas de la Fase 7", async () => {
   assert.match(css, /\.drawer-legal\{/);
   assert.match(css, /\.foot-links a\{[^}]*min-height:44px/);
   assert.match(css, /\.legal h2\{/);
+  assert.match(css, /\.legal main\{padding:clamp\(36px,6vw,72px\) clamp\(18px,4vw,40px\) 0\}/, "main de legales con padding lateral");
+  assert.match(css, /\.legal main a\{/, "enlaces dorados solo dentro de main (no en logo/footer)");
+  assert.doesNotMatch(css, /\.legal a\{/, "sin fuga de .legal a al header/footer");
+  assert.match(css, /\.legal \.legal-toc\{display:flex/, "TOC en fila de pills");
+  assert.match(css, /\.drawer h2:focus/, "foco programático sin anillo");
   assert.doesNotMatch(css, /\.toast\{position:fixed/, "el toast viejo quedó eliminado");
 });
