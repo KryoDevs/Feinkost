@@ -5,8 +5,6 @@ name: Smoke producción
 # - Manual (workflow_dispatch): flujo completo con creación de un pedido de prueba,
 #   cambio de estado y cancelación (requiere el secret ORDER_WEBHOOK_TOKEN).
 on:
-  push:
-    branches: [arena/265c182a-feinkost] # TEMPORAL: verificación del flujo en vivo
   schedule:
     - cron: "17 6 * * *" # 06:17 UTC ≈ 03:17 Chile
   workflow_dispatch:
@@ -28,10 +26,10 @@ jobs:
         with:
           node-version: 20
       - name: Smoke de solo lectura
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != true)
+        if: github.event_name == 'schedule' || inputs.full != true
         run: node scripts/smoke-api.mjs https://feinkost.vercel.app --readonly
       - name: Smoke completo (crea y cancela un pedido de prueba)
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full == true)
+        if: github.event_name == 'workflow_dispatch' && inputs.full == true
         env:
           ORDER_WEBHOOK_TOKEN: ${{ secrets.ORDER_WEBHOOK_TOKEN }}
         run: node scripts/smoke-api.mjs https://feinkost.vercel.app
