@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Genera logo.svg y los placeholders de photos/*.svg.
+ * Genera placeholders de photos/*.svg (útil solo si faltan fotos reales;
+ * el logo real es logo.png y no se toca).
  * Los placeholders son SVGs limpios (no binarios) que muestran el nombre del
  * plato; se reemplazan por fotos reales sin tocar el código.
  * Uso: node scripts/generate-placeholders.mjs
@@ -40,13 +41,7 @@ const photos = [
 ];
 for (const p of photos) writeFileSync(join(photosDir, p + ".svg"), photoSvg(p), "utf8");
 
-const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Feinkost Foodtruck">
-  <rect width="120" height="120" rx="26" fill="#0b0a09"/>
-  <circle cx="60" cy="60" r="42" fill="none" stroke="#ffc12e" stroke-width="4"/>
-  <text x="60" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="34" font-weight="900" fill="#ffc12e">F</text>
-  <path d="M34 86h52" stroke="#d31820" stroke-width="5" stroke-linecap="round"/>
-</svg>
-`;
-writeFileSync(join(root, "logo.svg"), logo, "utf8");
 
-console.log(`Generados: logo.svg y ${photos.length} placeholders en photos/`);
+// logo.svg se eliminó al subir el logo real (logo.png); no se regenera.
+
+console.log(`Generados: ${photos.length} placeholders en photos/ (faltan las fotos reales .webp)`);
