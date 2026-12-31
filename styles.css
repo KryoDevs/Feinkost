@@ -123,9 +123,15 @@ h2{margin:0;font-size:clamp(2.1rem,4.6vw,3rem);font-weight:900;letter-spacing:-.
 .hours li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px dashed var(--line);font-size:.95rem}
 .hours li span:last-child{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .hours-note{font-size:.84rem;color:var(--faint)}
-.map-art{position:relative;min-height:320px;background:#221c18}
-.map-art svg{position:absolute;inset:0;width:100%;height:100%}
-.map-art .go{position:absolute;right:16px;bottom:16px;display:inline-flex;align-items:center;gap:8px;background:var(--gold);color:#120d08;padding:12px 18px;border-radius:999px;font-weight:800;text-decoration:none;box-shadow:0 10px 24px rgba(0,0,0,.4)}
+.map-art{display:flex;flex-direction:column;background:#17120f;min-width:0}
+.map-canvas{position:relative;background:#17120f;padding:0}
+.map-svg{display:block;width:100%;height:auto;aspect-ratio:360/252}
+.map-svg text{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.map-actions{display:flex;gap:10px;flex-wrap:wrap;padding:14px 16px 0;background:var(--panel)}
+.map-actions .go{flex:1 1 150px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 18px;border-radius:999px;font-weight:800;font-size:.95rem;text-decoration:none;background:var(--gold);color:#120d08;box-shadow:0 8px 20px rgba(0,0,0,.35);transition:transform .15s,box-shadow .2s}
+.map-actions .go:hover{transform:translateY(-1px);box-shadow:0 10px 24px rgba(255,193,46,.28)}
+.map-actions svg{flex:none}
+.map-note{margin:0;padding:12px 16px 16px;background:var(--panel);font-size:.8rem;line-height:1.45;color:var(--faint)}
 
 /* ===== Contacto ===== */
 .contact{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
@@ -169,7 +175,6 @@ input:focus,textarea:focus{outline:none;border-color:var(--gold)}
   .hero-logo{order:-1}
   .hero-logo img{width:min(260px,62vw)}
   .map{grid-template-columns:1fr}
-  .map-art{min-height:280px}
   .feature{grid-template-columns:1fr}
   .contact{grid-template-columns:1fr}
 }
@@ -257,10 +262,8 @@ input:focus,textarea:focus{outline:none;border-color:var(--gold)}
 }
 
 /* ===== Fase 3: accesibilidad, targets táctiles y Waze ===== */
-.go-row{position:absolute;right:16px;bottom:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
-.go-row .go{position:static}
-.go-waze{background:var(--panel);color:var(--ink);border:1px solid var(--gold)}
-.go-waze:hover{background:var(--gold);color:#120d08}
+.map-actions .go.go-waze{background:var(--panel);color:var(--ink);border:1px solid var(--gold);box-shadow:none}
+.map-actions .go.go-waze:hover{background:var(--gold);color:#120d08}
 
 /* Objetivos táctiles mínimos de 44px en controles interactivos */
 .tab{min-height:44px;padding:12px 18px}
@@ -273,8 +276,9 @@ input:focus,textarea:focus{outline:none;border-color:var(--gold)}
 .opt{min-height:48px}
 
 @media (max-width:720px){
-  .go-row{left:16px;right:16px;justify-content:stretch}
-  .go-row .go{flex:1;justify-content:center;padding:14px 16px}
+  .map-actions{padding:12px 12px 0}
+  .map-actions .go{padding:12px 14px}
+  .map-note{padding:10px 12px 14px}
   .tabs{top:72px}
   .search{font-size:16px} /* evita zoom automático en iOS */
 }
@@ -312,6 +316,18 @@ input:focus,textarea:focus{outline:none;border-color:var(--gold)}
 
 /* Avisos del carrito: retiro/IVA y legales */
 .drawer-pickup{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:.82rem;color:var(--muted)}
+.pickup-fields{margin-top:4px}
+.step-title{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font-size:.92rem;font-weight:800;color:var(--ink)}
+.step-n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#120d08;font-size:.78rem;font-weight:900;flex:none}
+.pickup-when{display:grid;gap:8px}
+.pickup-opt{margin:0}
+.pickup-opt .opt-n{font-weight:600;font-size:.94rem}
+.pickup-time-row{margin-top:10px}
+.pickup-time-row[hidden]{display:none}
+.pickup-time-row label{margin-top:0}
+.pickup-time-row input{font-variant-numeric:tabular-nums;font-size:1rem}
+.pickup-hours{margin:8px 0 0;font-size:.8rem;color:var(--faint)}
+.send-note{margin:12px 0 0;font-size:.8rem;line-height:1.45;color:var(--faint)}
 .drawer-legal{margin:14px 0 0;font-size:.76rem;line-height:1.5;color:var(--faint)}
 .drawer-legal a{color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .drawer-legal a:hover{color:var(--gold)}
@@ -405,6 +421,7 @@ body:has(.install-bar:not([hidden])) .toast-wrap{bottom:calc(184px + env(safe-ar
 .admin-order-foot{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;margin:12px 0 0;font-size:.9rem;color:var(--muted)}
 .admin-order-total b{color:var(--gold);font-size:1.05rem}
 .admin-order-notes{color:var(--muted);font-style:italic}
+.admin-order-pickup{padding:2px 10px;border-radius:999px;background:rgba(255,193,46,.14);border:1px solid rgba(255,193,46,.4);color:var(--gold);font-weight:700;font-size:.82rem;font-variant-numeric:tabular-nums}
 .admin-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .admin-act{min-height:44px;padding:10px 16px;font-weight:800;font-size:.88rem}
 .admin-act-cancel{border-color:rgba(211,24,32,.5);color:#ff9a9e}

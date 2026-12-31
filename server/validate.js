@@ -12,6 +12,14 @@ export const LIMITS = {
   maxName: 80,
   maxNotes: 500,
   tokenRe: /^[A-Za-z0-9_-]{8,64}$/,
+  pickupRe: /^([01]\d|2[0-3]):[0-5]\d$/,
+};
+
+/** "HH:MM" (24 h) o null si no es una hora válida. "asap" y vacíos → null. */
+export const normalizePickupTime = v => {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return LIMITS.pickupRe.test(t) ? t : null;
 };
 
 /** Busca un ítem por id en el catálogo (forma CATS: [{k,n,items:[...]}]). */
@@ -53,7 +61,7 @@ export function validateOrder(body, cats) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return fail("invalid_body", "El pedido no tiene un formato válido.");
   }
-  const { items, name = "", notes = "", clientToken = null } = body;
+  const { items, name = "", notes = "", clientToken = null, pickupTime = null } = body;
 
   if (!Array.isArray(items) || items.length === 0) {
     return fail("no_items", "Tu pedido está vacío.");
@@ -69,6 +77,9 @@ export function validateOrder(body, cats) {
   }
   if (clientToken != null && (typeof clientToken !== "string" || !LIMITS.tokenRe.test(clientToken))) {
     return fail("invalid_token", "Token de pedido inválido.");
+  }
+  if (pickupTime != null && pickupTime !== "" && pickupTime !== "asap" && !normalizePickupTime(pickupTime)) {
+    return fail("invalid_pickup_time", "La hora de retiro no es válida (usa HH:MM).");
   }
 
   const lines = [];
@@ -144,6 +155,7 @@ export function validateOrder(body, cats) {
       name: (name || "").trim() || null,
       notes: (notes || "").trim() || null,
       clientToken: clientToken || null,
+      pickupTime: normalizePickupTime(pickupTime),
     },
   };
 }

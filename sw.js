@@ -6,7 +6,7 @@
  * - El carrito vive en localStorage, no aquí.
  * Subir VERSION cuando cambie la lista de assets precacheados.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const CACHE = `feinkost-${VERSION}`;
 
 const PRECACHE = [

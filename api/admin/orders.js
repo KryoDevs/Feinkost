@@ -25,7 +25,7 @@ export async function fetch(request) {
   try {
     const filter = status ? `&status=eq.${status}` : "";
     const rows = await pgGet(
-      `orders?select=id,short_code,status,name,notes,items,total,created_at,updated_at${filter}&order=created_at.desc&limit=${limit}`
+      `orders?select=id,short_code,status,name,notes,items,total,pickup_time,payment_method,created_at,updated_at${filter}&order=created_at.desc&limit=${limit}`
     );
     return jsonResponse(200, {
       ok: true,
@@ -38,6 +38,8 @@ export async function fetch(request) {
         notes: o.notes,
         items: Array.isArray(o.items) ? o.items.map(l => ({ label: l.label, qty: l.qty, subtotal: l.subtotal })) : [],
         total: o.total,
+        pickupTime: o.pickup_time || null,
+        paymentMethod: o.payment_method || null,
         createdAt: o.created_at,
         updatedAt: o.updated_at,
       })),

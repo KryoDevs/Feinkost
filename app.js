@@ -176,6 +176,7 @@ export const siteStrings = (site = SITE) => ({
   localeLine: localeLine(site),
   payment: site.payment,
   pickupNote: site.pickupNote,
+  mapHint: `${address(site)} · esquina con Gabriela Mistral`,
   footerLine: `${site.name} · ${fullLocality(site)}`,
 });
 
@@ -469,7 +470,24 @@ export function applyDelta(cart, key, d){
   return next;
 }
 
-export function buildOrderMessage(cart, name, notes, site = SITE){
+/** ¿Es una hora de retiro válida en formato HH:MM (24 h)? */
+export const PICKUP_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Normaliza la hora de retiro elegida por el cliente.
+ * Acepta "HH:MM" o "asap"; cualquier otra cosa (vacío, texto libre) → null.
+ */
+export function normalizePickupTime(v){
+  if (v == null) return null;
+  const t = String(v).trim();
+  if (!t || t === "asap") return null;
+  return PICKUP_TIME_RE.test(t) ? t : null;
+}
+
+/** "20:30" → "20:30 h" / null si no hay hora válida (para mostrar en la UI). */
+export const pickupTimeLabel = v => (normalizePickupTime(v) ? `${normalizePickupTime(v)} h` : null);
+
+export function buildOrderMessage(cart, name, notes, site = SITE, pickupTime = null){
   let msg = `${site && site.greeting ? site.greeting : "Hola"}! Quiero hacer este pedido:\n`;
   for (const key in cart){
     const line = resolveLine(key);
@@ -479,6 +497,8 @@ export function buildOrderMessage(cart, name, notes, site = SITE){
   msg += `\nTotal: ${fmt(computeTotals(cart).t)}`;
   if (site && site.pickupNote) msg += `\nEntrega: ${site.pickupNote}`;
   if (site && site.payment) msg += `\nPago: ${site.payment}`;
+  const pt = normalizePickupTime(pickupTime);
+  if (pt) msg += `\nHora de retiro: ${pt}`;
   if (name) msg += `\nNombre: ${name}`;
   if (notes) msg += `\nNotas: ${notes}`;
   return msg;
@@ -521,6 +541,7 @@ export const hasSoldOut = (cats = CATS) =>
 /* ===== Lógica del DOM (solo en navegador) ===== */
 const STORE_KEY = "feinkost.cart.v2";
 const STORE_V1 = "feinkost.cart.v1";
+const STORE_PREFS = "feinkost.prefs.v1";
 let cart = loadCart();
 let active = "todas";
 let query = "";
@@ -882,12 +903,13 @@ function renderOrderStatus(){
     box.innerHTML = "";
     return;
   }
+  const pt = pickupTimeLabel(lastOrder.pickupTime);
   box.hidden = false;
   box.innerHTML = `
     <div class="os-head"><b class="os-code">#${esc(lastOrder.shortCode || "")}</b>
-      <span class="os-badge" data-os="pending">Recibido</span></div>
-    <p class="os-msg" data-os-msg>Guardamos tu pedido. Confirmaremos por WhatsApp.</p>
-    <p class="os-meta">Total <b>${fmt(lastOrder.total)}</b> · Pedido en el local</p>`;
+      <span class="os-badge" data-os="${esc(lastOrder.status || "pending")}">${esc(ORDER_STATUS_LABEL[lastOrder.status] || "Recibido")}</span></div>
+    <p class="os-msg" data-os-msg>${esc(ORDER_STATUS_MSG[lastOrder.status] || ORDER_STATUS_MSG.pending)}</p>
+    <p class="os-meta">Total <b>${fmt(lastOrder.total)}</b> · ${pt ? `Retiro <b>${esc(pt)}</b>` : "Retiro en el local"}</p>`;
 }
 
 /** Pinta el estado actual de un pedido (usado por la consulta de seguimiento). */
@@ -901,6 +923,13 @@ function paintOrderState(data){
   }
   const msg = box.querySelector("[data-os-msg]");
   if (msg) msg.textContent = ORDER_STATUS_MSG[data.status] || "";
+  // La hora de retiro puede llegar en la consulta de seguimiento (p. ej. tras recargar)
+  if (data.pickupTime && lastOrder && !lastOrder.pickupTime) lastOrder.pickupTime = data.pickupTime;
+  const meta = box.querySelector(".os-meta");
+  if (meta && lastOrder){
+    const pt = pickupTimeLabel(lastOrder.pickupTime);
+    meta.innerHTML = `Total <b>${fmt(lastOrder.total)}</b> · ${pt ? `Retiro <b>${esc(pt)}</b>` : "Retiro en el local"}`;
+  }
 }
 
 const ORDER_STATUS_LABEL = {
@@ -928,16 +957,18 @@ async function refreshOrderStatus(){
 
 /** Antes de enviar por WhatsApp: registra el pedido en el servidor (API).
  *  Devuelve el pedido creado o null si la API no está disponible. */
-async function registerOrder(name, notes){
+async function registerOrder(name, notes, pickupTime = null){
   if (apiAvailable === false) return null;
   const items = cartToItems(cart);
   if (!items.length) return null;
   if (!pendingToken) pendingToken = newClientToken();
   const clientToken = lastOrder?.clientToken || pendingToken;
+  const pt = normalizePickupTime(pickupTime);
   const res = await createOrder({
     items,
     name: name || undefined,
     notes: notes || undefined,
+    pickupTime: pt || undefined,
     clientToken,
   });
   if (res.ok){
@@ -945,6 +976,7 @@ async function registerOrder(name, notes){
     lastOrder = {
       id: res.id, shortCode: res.shortCode, total: res.total,
       createdAt: res.createdAt, clientToken,
+      pickupTime: normalizePickupTime(res.pickupTime) || pt,
     };
     return lastOrder;
   }
@@ -1059,6 +1091,7 @@ function clearCart(){
 let statusTimer = null;
 function openCart(){
   lastFocus = document.activeElement;
+  syncPickupUI();
   $("#drawer").classList.add("open");
   $("#drawer").setAttribute("aria-hidden", "false");
   $("#drawer").removeAttribute("inert");
@@ -1104,21 +1137,76 @@ function closeCart(){
   lastFocus = null;
 }
 
+/* ===== Preferencias recordadas (nombre y hora de retiro) ===== */
+function loadPrefs(){
+  try { return JSON.parse(localStorage.getItem(STORE_PREFS) || "{}") || {}; } catch { return {}; }
+}
+function savePrefs(p){
+  try { localStorage.setItem(STORE_PREFS, JSON.stringify({ ...loadPrefs(), ...p })); } catch {}
+}
+/** ¿El usuario pidió elegir una hora específica (radio "time")? */
+function pickupTimeRowOpen(){
+  const row = $("#pickupTimeRow");
+  return !!row && !row.hidden;
+}
+/** Muestra u oculta la fila de hora según el radio elegido. */
+function syncPickupUI(){
+  const row = $("#pickupTimeRow");
+  if (!row) return;
+  const picked = document.querySelector('input[name="pickupWhen"]:checked');
+  const wantsTime = !!picked && picked.value === "time";
+  row.hidden = !wantsTime;
+  const input = $("#pickupTime");
+  if (wantsTime && input && !input.value){
+    const p = loadPrefs();
+    if (normalizePickupTime(p.pickupTime)) input.value = normalizePickupTime(p.pickupTime);
+  }
+}
+/** Rellena el drawer con lo último que eligió el usuario. */
+function restorePrefs(){
+  const p = loadPrefs();
+  const nm = $("#nm");
+  if (nm && !nm.value && typeof p.name === "string") nm.value = p.name;
+  const when = p.when === "time" ? "time" : "asap";
+  const radio = document.querySelector(`input[name="pickupWhen"][value="${when}"]`);
+  if (radio) radio.checked = true;
+  const input = $("#pickupTime");
+  if (input && normalizePickupTime(p.pickupTime)) input.value = normalizePickupTime(p.pickupTime);
+  syncPickupUI();
+}
+
+/** Hora de retiro elegida en el drawer: "HH:MM" o null = lo antes posible. */
+function selectedPickupTime(){
+  const row = $("#pickupTimeRow");
+  const input = $("#pickupTime");
+  const wantsTime = row && !row.hidden;
+  if (!wantsTime || !input || !input.value) return null;
+  return normalizePickupTime(input.value);
+}
+
 /* ===== Envío del pedido: registra en la API y abre WhatsApp ===== */
 async function sendOrder(){
   const {n} = computeTotals(cart);
   if (!n){ toast("Agrega productos a tu pedido primero"); return; }
   const name = $("#nm").value.trim();
   const notes = $("#nt").value.trim();
-  const msg = buildOrderMessage(cart, name, notes);
+  const pickupTime = selectedPickupTime();
+  if (pickupTimeRowOpen() && !pickupTime){
+    toast("Elige la hora a la que retiras tu pedido");
+    const input = $("#pickupTime");
+    if (input) input.focus();
+    return;
+  }
+  const msg = buildOrderMessage(cart, name, notes, SITE, pickupTime);
   if (msg.length > MSG_MAX){ toast("Tu pedido es muy largo para WhatsApp; quita algunos ítems"); return; }
+  savePrefs({ name, pickupTime: pickupTime || "", when: pickupTime ? "time" : "asap" });
 
   const btn = $("#send");
   btn.setAttribute("aria-busy", "true");
   btn.disabled = true;
   let order = null;
   try {
-    order = await registerOrder(name, notes);
+    order = await registerOrder(name, notes, pickupTime);
   } catch (e) {
     btn.removeAttribute("aria-busy");
     btn.disabled = false;
@@ -1380,6 +1468,28 @@ function init(){
   $("#openCart2").onclick = openCart;
   $("#closeCart").onclick = closeCart;
   $("#send").onclick = sendOrder;
+  // Hora de retiro: radios "lo antes posible / hora específica"
+  document.querySelectorAll('input[name="pickupWhen"]').forEach(r => {
+    r.addEventListener("change", () => {
+      syncPickupUI();
+      if (r.checked && r.value === "time"){
+        const input = $("#pickupTime");
+        if (input && !input.value) input.focus();
+      }
+    });
+  });
+  // Validación en vivo de la hora: marca el campo si el formato es raro
+  const pickupInput = $("#pickupTime");
+  if (pickupInput){
+    pickupInput.addEventListener("change", () => {
+      pickupInput.setCustomValidity("");
+      if (pickupInput.value && !normalizePickupTime(pickupInput.value)){
+        pickupInput.setCustomValidity("Usa el formato HH:MM");
+        pickupInput.reportValidity();
+      }
+    });
+  }
+  restorePrefs();
   // Scrim cierra el modal de configuración o el drawer (lo que esté abierto)
   $("#scrim").onclick = () => {
     if ($("#config").classList.contains("open")) closeConfig();

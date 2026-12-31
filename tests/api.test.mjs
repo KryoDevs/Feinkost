@@ -205,3 +205,55 @@ test("rate limit: más de 20 pedidos en la ventana desde la misma IP → 429", a
   assert.equal(last.data.error, "rate_limited");
   assert.ok(Number(last.headers.get("retry-after")) > 0);
 });
+
+/* ===== Hora de retiro (pickupTime) de extremo a extremo ===== */
+test("POST /api/orders guarda pickupTime y GET /api/order lo devuelve", async () => {
+  const fresh = "web_" + Math.random().toString(36).slice(2, 14);
+  const r = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.20" },
+    body: { items: [{ key: "r1", qty: 1 }], name: "Pía", pickupTime: "20:30", clientToken: fresh },
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.pickupTime, "20:30");
+  const g = await call(order, `/api/order?id=${r.data.id}`);
+  assert.equal(g.status, 200);
+  assert.equal(g.data.pickupTime, "20:30");
+  // "asap" (lo antes posible) se guarda como null
+  const r2 = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.21" },
+    body: { items: [{ key: "r1", qty: 1 }], pickupTime: "asap", clientToken: fresh + "b" },
+  });
+  assert.equal(r2.status, 201);
+  assert.equal(r2.data.pickupTime, null);
+  // Hora inválida → 422 invalid_pickup_time sin crear pedido
+  const bad = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.22" },
+    body: { items: [{ key: "r1", qty: 1 }], pickupTime: "25:99" },
+  });
+  assert.equal(bad.status, 422);
+  assert.equal(bad.data.error, "invalid_pickup_time");
+  // El admin ve la hora de retiro
+  const adm = await call(adminOrders, "/api/admin/orders?limit=50", { headers: ADMIN });
+  assert.equal(adm.status, 200);
+  const found = adm.data.orders.find(o => o.id === r.data.id);
+  assert.ok(found, "el pedido aparece en el panel admin");
+  assert.equal(found.pickupTime, "20:30");
+  assert.equal(found.name, "Pía");
+});
+
+test("POST /api/orders: la idempotencia devuelve también pickupTime", async () => {
+  const fresh = "web_" + Math.random().toString(36).slice(2, 14);
+  const first = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.23" },
+    body: { items: [{ key: "r1", qty: 1 }], pickupTime: "21:15", clientToken: fresh },
+  });
+  assert.equal(first.status, 201);
+  const again = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.23" },
+    body: { items: [{ key: "r1", qty: 1 }], pickupTime: "21:15", clientToken: fresh },
+  });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.idempotent, true);
+  assert.equal(again.data.pickupTime, "21:15");
+  assert.equal(again.data.id, first.data.id);
+});
