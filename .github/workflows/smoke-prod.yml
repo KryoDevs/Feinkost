@@ -20,6 +20,11 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
+    # El secret se expone al job para que los `if` de cada paso puedan
+    # consultar env.ORDER_WEBHOOK_TOKEN (el env de un paso no está disponible
+    # en su propio `if`).
+    env:
+      ORDER_WEBHOOK_TOKEN: ${{ secrets.ORDER_WEBHOOK_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,7 +34,13 @@ jobs:
         if: github.event_name == 'schedule' || inputs.full != true
         run: node scripts/smoke-api.mjs https://feinkost.vercel.app --readonly
       - name: Smoke completo (crea y cancela un pedido de prueba)
-        if: github.event_name == 'workflow_dispatch' && inputs.full == true
-        env:
-          ORDER_WEBHOOK_TOKEN: ${{ secrets.ORDER_WEBHOOK_TOKEN }}
+        # Sin el secret no se lanza: el flujo completo crea un pedido real en
+        # producción y, sin token de admin, no podría cancelarlo.
+        if: github.event_name == 'workflow_dispatch' && inputs.full == true && env.ORDER_WEBHOOK_TOKEN != ''
         run: node scripts/smoke-api.mjs https://feinkost.vercel.app
+      - name: Aviso si falta el secret ORDER_WEBHOOK_TOKEN
+        if: github.event_name == 'workflow_dispatch' && inputs.full == true && env.ORDER_WEBHOOK_TOKEN == ''
+        run: |
+          echo "::warning::Falta el secret ORDER_WEBHOOK_TOKEN en Settings → Secrets and variables → Actions: se omitió el flujo completo (no se creó ningún pedido)."
+          echo "El cron diario de solo lectura no lo necesita."
+          exit 1

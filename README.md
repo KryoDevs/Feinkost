@@ -255,6 +255,13 @@ envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
 - **Registro público desactivado** en Supabase Auth (`disable_signup: true`,
   solo cuentas creadas desde el panel) y la sesión del panel vive en
   `sessionStorage` (caduca al cerrar la pestaña), no en `localStorage`.
+  `site_url` y la lista de redirecciones permitidas apuntan a
+  `https://feinkost.vercel.app` (más `http://localhost:3000/**` para pruebas
+  locales), de modo que los enlaces de recuperación de contraseña vuelven al
+  dominio correcto. Quedan dos ajustes que solo se tocan en el dashboard de
+  Supabase (la API de gestión no los expone): *Authentication → Providers →
+  Email → Minimum password length* a **12** y *Password strength / Check
+  against HaveIBeenPwned* activado.
 - **Cuerpos acotados**: la API lee como máximo 16 KB (4 KB en el panel) y el
   limitador de tasa corre antes de parsear JSON (`413 payload_too_large`).
 - **`.vercelignore`**: `tests/`, `scripts/`, `.github/`, `supabase/` (las
@@ -494,9 +501,18 @@ Cómo funciona:
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 122:
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 126:
 frontend + tema + feedback + validación del backend + integración de las
 funciones `/api` con backend en memoria, sin red), el check de assets/CSP
 (`npm run check`) y el smoke HTTP de
 la API contra `scripts/serve.mjs`. El despliegue lo hace la integración Git de
 Vercel al fusionar a `main` (build estático + funciones `api/**`).
+
+`.github/workflows/smoke-prod.yml` verifica la API desplegada:
+
+- **Cron diario** (06:17 UTC): solo lectura (`--readonly`), no crea pedidos.
+- **Manual** (`workflow_dispatch`, `full=true`): flujo completo que crea un
+  pedido de prueba, lo pasa por estados, prueba el buzón y lo **cancela**.
+  Necesita el secret `ORDER_WEBHOOK_TOKEN` (Settings → Secrets and variables →
+  Actions). Si falta, el paso se omite con un aviso y el job **no** crea
+  ningún pedido (sin token no podría cancelarlo).
