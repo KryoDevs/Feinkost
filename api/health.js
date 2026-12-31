@@ -22,18 +22,16 @@ export async function fetch(request) {
   };
   if (supaConfigured()) {
     const started = Date.now();
-    try {
-      await pgGet("menu_items?select=id&limit=1", { timeoutMs: 2500 });
-      checks.db = "ok";
-      await pgGet("feedback?select=id&limit=1", { timeoutMs: 2500 });
-      checks.feedback = "ok";
-      // La RPC de agregados del panel (get_metrics) debe existir y responder
-      await pgRpc("get_metrics", {}, { timeoutMs: 2500 });
-      checks.metrics = "ok";
-      checks.dbLatencyMs = Date.now() - started;
-    } catch {
-      checks.db = "error";
-    }
+    // Cada prueba es independiente: un fallo en las métricas no debe hacer
+    // creer que la base de datos de pedidos está caída.
+    const probe = async fn => {
+      try { await fn(); return true; } catch { return false; }
+    };
+    checks.db = (await probe(() => pgGet("menu_items?select=id&limit=1", { timeoutMs: 2500 }))) ? "ok" : "error";
+    checks.feedback = (await probe(() => pgGet("feedback?select=id&limit=1", { timeoutMs: 2500 }))) ? "ok" : "error";
+    // La RPC de agregados del panel (get_metrics) debe existir y responder
+    checks.metrics = (await probe(() => pgRpc("get_metrics", {}, { timeoutMs: 2500 }))) ? "ok" : "error";
+    checks.dbLatencyMs = Date.now() - started;
   }
   const healthy = checks.api === "ok" && checks.menuSnapshot === "ok" && checks.db !== "error";
   return jsonResponse(healthy ? 200 : 503, {
