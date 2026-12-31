@@ -635,21 +635,21 @@ function saveCart(){
 function renderTabs(){
   const tabs = [["todas","Todo"], ["destacados","★ Destacados"], ...activeCats().map(c => [c.k, c.n])];
   $("#tabs").innerHTML = tabs.map(([k,l]) =>
-    `<button type="button" role="tab" class="tab" aria-selected="${k===active}" aria-controls="menuList" data-tab="${k}">${esc(l)}</button>`
+    `<button type="button" role="tab" class="tab" aria-selected="${k===active}" aria-controls="menuList" data-tab="${esc(k)}">${esc(l)}</button>`
   ).join("");
 }
 
 /* ===== Tarjetas del menú ===== */
 function cardHTML(m, catKey){
   const pic = m.img
-    ? `<img class="card-img" src="photos/${m.img}" alt="${esc(m.n)}" loading="lazy" width="800" height="600">`
+    ? `<img class="card-img" src="photos/${esc(m.img)}" alt="${esc(m.n)}" loading="lazy" width="800" height="600">`
     : "";
   const out = !isAvailable(m);
   const badges = [
     isFeatured(m) ? `<span class="badge badge-star">★ Destacado</span>` : "",
     out ? `<span class="badge badge-out">Agotado</span>` : "",
   ].join("");
-  return `<article class="card${m.img ? " has-img" : ""}${out ? " is-out" : ""}" data-card="${m.id}" data-cat="${catKey}">
+  return `<article class="card${m.img ? " has-img" : ""}${out ? " is-out" : ""}" data-card="${esc(m.id)}" data-cat="${esc(catKey)}">
     ${pic}
     <div class="card-body">
       <div class="card-top"><h4>${esc(m.n)}</h4><span class="price">${fmt(m.p)}</span></div>
@@ -668,7 +668,7 @@ function controlHTML(m){
   if ((m.variants && m.variants.length) || (m.extras && m.extras.length)){
     const n = countForItem(m.id);
     return `<div class="add-wrap">
-      <button type="button" class="add add-config" data-config="${m.id}" aria-haspopup="dialog">${n ? `Editar (${n})` : "+ Agregar"}</button>
+      <button type="button" class="add add-config" data-config="${esc(m.id)}" aria-haspopup="dialog">${n ? `Editar (${n})` : "+ Agregar"}</button>
       <small class="add-hint">Elegir opciones</small>
     </div>`;
   }
@@ -726,15 +726,15 @@ function renderMenu(announce = false){
   list.innerHTML = groups.map(g => {
     const isClosed = collapsed.has(g.k) && !query && !isFeaturedTab;
     const count = g.items.length;
-    return `<section class="menu-block${isClosed ? " collapsed" : ""}" data-block="${g.k}">
+    return `<section class="menu-block${isClosed ? " collapsed" : ""}" data-block="${esc(g.k)}">
       <h3>
-        <button type="button" class="cat-toggle" data-toggle="${g.k}" aria-expanded="${!isClosed}" aria-controls="grid-${g.k}">
+        <button type="button" class="cat-toggle" data-toggle="${esc(g.k)}" aria-expanded="${!isClosed}" aria-controls="grid-${esc(g.k)}">
           <span class="chev" aria-hidden="true">▾</span>
           <span>${esc(g.n)}</span>
           <span class="count">${count} ${count === 1 ? "opción" : "opciones"}</span>
         </button>
       </h3>
-      <div class="cards" id="grid-${g.k}">${g.items.map(m => cardHTML(m, g.k)).join("")}</div>
+      <div class="cards" id="grid-${esc(g.k)}">${g.items.map(m => cardHTML(m, g.k)).join("")}</div>
     </section>`;
   }).join("");
 
@@ -746,7 +746,8 @@ function renderMenu(announce = false){
 
 /** Actualiza solo el control de una tarjeta tras cambiar el carrito. */
 function updateCard(id){
-  const card = document.querySelector(`.card[data-card="${id}"]`);
+  // Comparar por dataset evita inyectar el id en un selector CSS
+  const card = [...document.querySelectorAll(".card")].find(c => c.dataset.card === id);
   if (!card) return;
   const foot = card.querySelector(".card-foot");
   const m = findItem(id);
@@ -850,7 +851,7 @@ function renderConfig(){
   const editing = configState.editKey;
   body.innerHTML = `
     <div class="cfg-head">
-      ${m.img ? `<img class="cfg-img" src="photos/${m.img}" alt="" width="96" height="96">` : ""}
+      ${m.img ? `<img class="cfg-img" src="photos/${esc(m.img)}" alt="" width="96" height="96">` : ""}
       <div>
         <h3 id="cfgTitle">${esc(m.n)}</h3>
         <p class="cfg-desc">${esc(m.d)}</p>
@@ -1588,7 +1589,7 @@ function init(){
       const k = tg.dataset.toggle;
       if (collapsed.has(k)) collapsed.delete(k); else collapsed.add(k);
       renderMenu();
-      const again = document.querySelector(`[data-toggle="${k}"]`);
+      const again = [...document.querySelectorAll("[data-toggle]")].find(el => el.dataset.toggle === k);
       if (again) again.focus();
       return;
     }

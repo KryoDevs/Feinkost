@@ -8,13 +8,11 @@ tests/
 scripts/
 .github/
 *.md
-LICENSE.md
-package.json
-package-lock.json
 .env
 .env.*
 .gitignore
 .vercelignore
 
-# Pesos muertos
-api/**/*.test.js
+# package.json SÍ se sube a propósito: Vercel lo lee para saber que el proyecto
+# es ESM ("type": "module"). Sin él, compila las funciones a CommonJS (aviso
+# en el build). No contiene secretos: scripts y metadatos públicos.

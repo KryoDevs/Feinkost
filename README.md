@@ -65,7 +65,7 @@ Requisito: **Node.js ≥ 20** (solo para los scripts; la página en sí no lo ne
 
 ```bash
 npm run serve       # → http://localhost:3000 (estáticos + /api; sin Supabase usa backend en memoria)
-npm test            # tests unitarios + integración de la API (105, sin red)
+npm test            # tests unitarios + integración de la API (122, sin red)
 npm run check       # verifica assets, manifest, sitemap, sw, legales, CSP y cabeceras
 npm run smoke:api   # smoke HTTP contra el servidor local (o: node scripts/smoke-api.mjs <url>)
 ```
@@ -253,8 +253,14 @@ envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
   `sessionStorage` (caduca al cerrar la pestaña), no en `localStorage`.
 - **Cuerpos acotados**: la API lee como máximo 16 KB (4 KB en el panel) y el
   limitador de tasa corre antes de parsear JSON (`413 payload_too_large`).
-- **`.vercelignore`**: `tests/`, `scripts/`, `.github/`, `*.md` y el paquete
-  no se suben al despliegue, así que no quedan públicos en el dominio.
+- **`.vercelignore`**: `tests/`, `scripts/`, `.github/`, `*.md` y `.env*` no
+  se suben al despliegue, así que no quedan públicos en el dominio.
+  `package.json` sí se sube a propósito: Vercel lo lee para saber que el
+  proyecto es ESM (`"type": "module"`); sin él compila las funciones a
+  CommonJS. `scripts/serve.mjs` imita el mismo bloqueo en local (404).
+- **Enlaces de salto en todas las páginas** (`index`, legales y panel) hacia un
+  `<main tabindex="-1">`, para que el foco se mueva de verdad al saltar.
+- **`robots.txt`** excluye `/admin.html` además de su `noindex`.
 - **Métricas agregadas en SQL** (`get_metrics`): `/api/admin/metrics` no
   trae las filas de `orders`/`feedback` en cada consulta.
 - **Precios y total siempre en el servidor**: cualquier `price`/`total` que
@@ -262,7 +268,9 @@ envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
 - **Idempotencia** por `clientToken` (`web_…`): un reintento devuelve el mismo
   pedido, no duplica.
 - **Rate limit** por IP hasheada en ventana fija; respuesta `429` con
-  `Retry-After`.
+  `Retry-After`. La IP sale de `x-vercel-forwarded-for` → `x-real-ip` → ÚLTIMO
+  salto de `X-Forwarded-For`. Las ventanas viejas de `rate_limits` se podan
+  solas dentro de `bump_rate_limit` (sin pg_cron).
 - **Auth de admin** con comparación en tiempo constante (`timingSafeEqual`) y
   sesión Supabase Auth verificada contra `admin_users` (tabla con RLS).
 - **Excepciones controladas**: ningún handler devuelve stack traces; los
@@ -324,10 +332,13 @@ curl -X POST https://feinkost.vercel.app/api/admin/status \
 `feinkost_admin_users` (`admin_users` + `is_admin`),
 `feinkost_order_pickup_time` (`pickup_time` en `orders`),
 `feinkost_feedback` (tabla `feedback` + RPC `submit_feedback`),
-`feinkost_feedback_handled` (RPC `mark_feedback_handled`) y
+`feinkost_feedback_handled` (RPC `mark_feedback_handled`),
 `security_hardening_rpc` (revoke de `EXECUTE` a `PUBLIC`/`anon`/`authenticated`
 en las RPC, `alter default privileges` y RPC `get_metrics` para los agregados
-del panel). El menú está
+del panel) y `rate_limits_autoprune` (`search_path` fijo en las 10 RPC, índice
+por `window_start` y poda de ventanas viejas dentro de `bump_rate_limit`).
+Los privilegios por defecto de tablas y secuencias también quedaron revocados
+para `anon`/`authenticated` (los objetos nuevos del rol `postgres`). El menú está
 sembrado (6 categorías, 23 platos, 7 opciones). Para re-sembrar tras editar
 `CATS`: `npm run sync:menu` imprime el SQL y se pega en el editor SQL de
 Supabase.
@@ -465,7 +476,7 @@ Cómo funciona:
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 105:
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 122:
 frontend + tema + feedback + validación del backend + integración de las
 funciones `/api` con backend en memoria, sin red), el check de assets/CSP
 (`npm run check`) y el smoke HTTP de
