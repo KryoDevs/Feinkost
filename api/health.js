@@ -17,12 +17,15 @@ export async function fetch(request) {
     api: "ok",
     db: supaConfigured() ? "unknown" : "not_configured",
     menuSnapshot: CATS.length > 0 ? "ok" : "missing",
+    feedback: supaConfigured() ? "unknown" : "not_configured",
   };
   if (supaConfigured()) {
     const started = Date.now();
     try {
       await pgGet("menu_items?select=id&limit=1", { timeoutMs: 2500 });
       checks.db = "ok";
+      await pgGet("feedback?select=id&limit=1", { timeoutMs: 2500 });
+      checks.feedback = "ok";
       checks.dbLatencyMs = Date.now() - started;
     } catch {
       checks.db = "error";

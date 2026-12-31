@@ -12,7 +12,7 @@ en **Vercel Functions (Node.js) + Postgres gestionado en Supabase**.
 index.html                 portada (sin CSS ni script inline salvo JSON-LD vacío)
 terminos.html              términos y condiciones (Ley 19.496)
 privacidad.html            política de privacidad (Leyes 19.628 y 21.719)
-styles.css                 todos los estilos (identidad «sello»: papel de arroz, tinta, rojo torii, dorado y perfil redondeado)
+styles.css                 todos los estilos (identidad «sello»: papel de arroz, tinta, rojo torii, dorado y perfil redondeado; incluye el modo noche)
 fonts/                     tipografías locales OFL (Calistoga, Hanken Grotesk variable, Space Mono) + OFL.txt
 app.js                     configuración (SITE, CATS) y lógica: menú, carrito, drawer, WhatsApp
 photos/                    fotos reales de los platos (WebP optimizado)
@@ -20,25 +20,30 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v8
+sw.js                      service worker (precache + offline básico), versión v9
+theme-init.js              aplica el tema claro/noche guardado antes del primer pintado (en el <head>)
+theme.js                   lógica del tema (botón sol/luna, theme-color, favicon) para la portada y el panel
 robots.txt, sitemap.xml    SEO técnico
 vercel.json                deploy estático + funciones /api + caché + CSP y cabeceras
-api-client.js              cliente de la API para el navegador (createOrder, getOrder, getMenu)
-admin.html, admin.js       panel del local: login (Supabase Auth), pedidos, estados, métricas
+api-client.js              cliente de la API para el navegador (createOrder, getOrder, getMenu, sendFeedback)
+admin.html, admin.js       panel del local: login (Supabase Auth), pedidos, estados, métricas y buzón de opiniones
 api/                       Vercel Functions (firma Web: export fetch(request) → Response)
   menu.js                  GET  /api/menu            catálogo público (BD; fallback snapshot)
   orders.js                POST /api/orders          crear pedido validado (precio en servidor)
   order.js                 GET  /api/order?id=       estado de un pedido (UUID = capability)
   order-status.js          POST /api/order-status    cambiar estado con X-Admin-Token
+  feedback.js              POST /api/feedback        buzón de opiniones (sugerencias, felicitaciones, reclamos)
   health.js                GET  /api/health          health check para monitoreo
   admin/orders.js          GET  /api/admin/orders    pedidos recientes (admin)
   admin/status.js          POST /api/admin/status    cambiar estado (admin)
   admin/metrics.js         GET  /api/admin/metrics   métricas JSON o ?format=prom
+  admin/feedback.js        GET/POST /api/admin/feedback  buzón de opiniones (admin)
 server/                    lógica compartida del backend (sin dependencias)
-  validate.js              DTO, validación y recálculo de precios con el catálogo real
+  validate.js              DTO, validación y recálculo de precios con el catálogo real (+ validateFeedback)
   supabase.js              cliente REST de Supabase (PostgREST) con service_role
   admin.js                 auth de admin (X-Admin-Token o Supabase Auth) timing-safe
   http.js                  helpers de respuesta JSON/HTTP
+  ratelimit.js             rate limit por IP hasheada (compartido por pedidos y feedback)
   memory.js                backend en memoria SOLO para dev/tests (FEINKOST_MEMORY=1)
 tests/
   app.test.mjs             tests del frontend (DOM puro, node:test)
@@ -174,7 +179,7 @@ precios o disponibilidad en caliente: editar las tablas `menu_*` en Supabase
 
 1. El cliente arma el carrito (claves de línea `id|variante|extras`, p. ej.
    `"sb1|camaron|palta"`). El navegador **no manda precios**.
-2. `POST /api/orders` con `{items:[{key,qty}], name?, notes?, clientToken}`.
+2. `POST /api/orders` con `{items:[{key,qty}], name?, notes?, pickupTime?, clientToken}`.
 3. El servidor valida contra el catálogo real (`server/validate.js`), **recalcula
    unitPrice/subtotal/total**, aplica rate limit por IP (20 pedidos / 10 min,
    hash con `RATE_LIMIT_SALT`), comprueba idempotencia por `clientToken` e
@@ -197,14 +202,41 @@ precios o disponibilidad en caliente: editar las tablas `menu_*` en Supabase
 | POST | `/api/orders` | pública + rate limit | crear pedido validado; `201` / `200` idempotente / `422` inválido / `429` |
 | GET | `/api/order?id=<uuid>` | capability (UUID) | estado del pedido |
 | POST | `/api/order-status` | `X-Admin-Token` | cambiar estado (automatización simple) |
+| POST | `/api/feedback` | pública + rate limit | buzón de opiniones; `201` / `200` idempotente / `422` / `429` |
 | GET | `/api/admin/orders` | admin | pedidos recientes (`?status=&limit=`) |
 | POST | `/api/admin/status` | admin | cambiar estado |
 | GET | `/api/admin/metrics` | admin | métricas (`?format=prom` para Prometheus) |
+| GET | `/api/admin/feedback` | admin | últimos mensajes del buzón (`?limit=`) |
+| POST | `/api/admin/feedback` | admin | marcar/desmarcar un mensaje como atendido (`{id, handled}`) |
 
 Errores siempre en JSON `{error, message}` con códigos estables
 (`no_items`, `invalid_item`, `invalid_qty`, `variant_required`,
 `invalid_variant`, `invalid_extra`, `unavailable`, `name_too_long`,
-`notes_too_long`, `invalid_token`, `rate_limited`, `unauthorized`, …).
+`notes_too_long`, `invalid_token`, `rate_limited`, `unauthorized`, …). El
+buzón añade `empty_message`, `invalid_kind`, `message_too_long`,
+`contact_too_long`, `invalid_contact`.
+
+### Buzón de opiniones (feedback)
+
+La portada incluye la sección **«Danos tu opinión»** (`#feedback`): tipo de
+mensaje (sugerencia, felicitación, reclamo u otro), texto de hasta 600
+caracteres con contador, y contacto opcional (WhatsApp o correo, máx. 80). El
+envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
+
+- Se valida en cliente (`validateFeedback` de `app.js`) y en servidor
+  (`validateFeedback` de `server/validate.js`), con las mismas reglas.
+- Rate limit compartido con los pedidos: **12 mensajes / 10 min por IP** (el
+  bucket es el mismo que el de `/api/orders`, cada endpoint con su tope).
+- Idempotente por `clientToken`; se guarda vía RPC `submit_feedback` en la
+  tabla `feedback` (RLS activo, sin acceso para `anon`/`authenticated`) y suma
+  al contador `feedback_received`.
+- El panel `/admin.html` muestra el **buzón** (más reciente primero) con
+  botón «Marcar como atendido» / «Reabrir», y dos tarjetas nuevas de métricas
+  («Opiniones pendientes» y «Opiniones totales»). En métricas: `feedback.total`,
+  `feedback.pending`, `feedback.byKind`; en Prometheus:
+  `feinkost_feedback_total` y `feinkost_feedback_pending`.
+- Si la API no está disponible, el formulario avisa y ofrece el chat de
+  WhatsApp como alternativa.
 
 ### Seguridad
 
@@ -263,10 +295,14 @@ curl -X POST https://feinkost.vercel.app/api/admin/status \
 ### Migraciones aplicadas (Supabase)
 
 `feinkost_core_schema` (tablas, RLS, funciones `create_order`,
-`update_order_status`, `bump_rate_limit`, `bump_metric`, `prune_rate_limits`) y
-`feinkost_admin_users` (`admin_users` + `is_admin`). El menú está sembrado
-(6 categorías, 23 platos, 11 opciones). Para re-sembrar tras editar `CATS`:
-`npm run sync:menu` imprime el SQL y se pega en el editor SQL de Supabase.
+`update_order_status`, `bump_rate_limit`, `bump_metric`, `prune_rate_limits`),
+`feinkost_admin_users` (`admin_users` + `is_admin`),
+`feinkost_order_pickup_time` (`pickup_time` en `orders`),
+`feinkost_feedback` (tabla `feedback` + RPC `submit_feedback`) y
+`feinkost_feedback_handled` (RPC `mark_feedback_handled`). El menú está
+sembrado (6 categorías, 23 platos, 7 opciones). Para re-sembrar tras editar
+`CATS`: `npm run sync:menu` imprime el SQL y se pega en el editor SQL de
+Supabase.
 
 ## Legal y datos del negocio
 
@@ -302,6 +338,35 @@ y estilos son archivos externos, incluido `legal.js` para las páginas legales),
 local. Si agregas scripts, fuentes o imágenes externas, **actualiza la CSP** o
 el navegador los bloqueará (hay tests que verifican la CSP).
 
+## Tema claro y modo noche
+
+La identidad «sello» tiene dos temas con los mismos componentes:
+
+- **Claro** (por defecto): papel de arroz `#fdf3e3`, tinta `#1d1712`, rojo
+  torii `#c10d10`, dorado `#f6b11c`.
+- **Noche**: tinta `#16110d` de fondo, papel de arroz `#f4e7d3` de texto,
+  tarjetas `#211913`, campos `#1a130e`, bloques invertidos `#0d0906` y el rojo
+  de texto/iconos subido a coral `#f05a4a` (el rojo torii no llega a 4.5:1
+  sobre tinta). Se mantienen las prohibiciones: sobre rojo va papel; sobre
+  dorado va tinta.
+
+Cómo funciona:
+
+- `theme-init.js` (en el `<head>`, antes del CSS, en todas las páginas) aplica
+  `data-theme` guardado en `localStorage` (`feinkost.theme`) **antes del primer
+  pintado**, sin parpadeo y sin estilos inline (CSP intacta).
+- Sin preferencia guardada manda el sistema (`prefers-color-scheme`), resuelto
+  solo con CSS.
+- El botón sol/luna de la cabecera (`[data-theme-toggle]`, 44 px) alterna y
+  guarda; `theme.js` mantiene `aria-label`, `meta theme-color`
+  (`#1d1712` claro / `#16110d` noche) y favicon (en noche, icono dorado).
+- Todo el tema vive en tokens semánticos de `styles.css` (`--block`,
+  `--on-block`, `--stroke`, `--field`, `--on-accent`, `--on-gold`,
+  `--red-edge`, `--focus`…): las reglas de componentes no llevan colores
+  fijos y los tests verifican el contraste AA de los pares de ambos temas.
+- Las páginas legales y el panel del local comparten el mismo botón y los
+  mismos tokens.
+
 ## Conversión y experiencia de pedido
 
 - **Estado «Abierto ahora / Cerrado»** calculado en la zona `America/Santiago`
@@ -335,7 +400,7 @@ el navegador los bloqueará (hay tests que verifican la CSP).
   iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
-    `sw.js` (p. ej. a `v9`).
+    `sw.js` (p. ej. a `v10`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).
@@ -354,8 +419,16 @@ el navegador los bloqueará (hay tests que verifican la CSP).
   `aria-hidden` cuando están cerrados, y foco restaurado al cerrar.
 - Tabs del menú navegables con flechas, Home y End (WAI-ARIA).
 - `Escape` cierra primero el menú móvil, luego el configurador y luego el drawer.
-- **Contraste AA**: los tokens de texto (`--ink`, `--muted`, `--faint`,
-  `--red-text`, `--gold`) superan 4.5:1 sobre `--panel` (verificado por test).
+- **Formulario de feedback** sin recarga: `fieldset`/`legend` para el tipo,
+  etiquetas visibles, contador de caracteres, región `role="status"` para el
+  resultado y foco en el mensaje si falta texto.
+- **Contraste AA**: los tokens de texto (`--ink`, `--ink-2`, `--muted`,
+  `--faint`, `--red-2`, `--green-text`) superan 4.5:1 sobre el fondo en los
+  **dos temas** (verificado por test), igual que el texto sobre rojo, sobre
+  dorado y sobre los bloques invertidos.
+- **Tema claro/noche**: botón de 44 px en la cabecera con `aria-label`
+  descriptivo, foco visible (`--focus` dorado en noche) y respeto de
+  `prefers-color-scheme` cuando no hay elección guardada.
 - **Targets táctiles** ≥ 44 px en botones, steppers, tabs, cierre y opciones.
 - `prefers-reduced-motion` desactiva también el flotado del logo.
 - **Waze** además de Google Maps, desde las mismas coordenadas de `SITE`.
@@ -364,8 +437,9 @@ el navegador los bloqueará (hay tests que verifican la CSP).
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 75: frontend
-+ validación del backend + integración de las funciones `/api` con backend en
-memoria, sin red), el check de assets/CSP (`npm run check`) y el smoke HTTP de
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 105:
+frontend + tema + feedback + validación del backend + integración de las
+funciones `/api` con backend en memoria, sin red), el check de assets/CSP
+(`npm run check`) y el smoke HTTP de
 la API contra `scripts/serve.mjs`. El despliegue lo hace la integración Git de
 Vercel al fusionar a `main` (build estático + funciones `api/**`).

@@ -6,6 +6,8 @@
 <title>Feinkost Foodtruck | Comida asiática en Paillaco</title>
 <meta name="description" content="Feinkost Foodtruck en Paillaco: handrolls, onigiris, sushi burger, ramen, kimbap, pollo picante y dobladitas. Pide por WhatsApp.">
 <meta name="theme-color" content="#1d1712">
+<meta name="theme-color" content="#fdf3e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16110d" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta property="og:description" content="Handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante en Paillaco. Arma tu pedido y envíalo por WhatsApp.">
 <meta property="og:type" content="website">
@@ -22,12 +24,13 @@
 <meta name="twitter:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta name="twitter:description" content="Handrolls, onigiris, sushi burger, ramen y más en Paillaco. Pedidos por WhatsApp.">
 <link rel="canonical" href="https://feinkost.vercel.app/">
-<link rel="icon" href="logo.png" type="image/png">
+<link rel="icon" id="favicon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/calistoga-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json" id="ld">{}</script>
+<script src="theme-init.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -48,7 +51,9 @@
         <a href="#menu">Menú</a>
         <a href="#ubicacion">Ubicación</a>
         <a href="#contacto">Contacto</a>
+        <a href="#feedback">Opinión</a>
       </div>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a tema oscuro" title="Cambiar a tema oscuro"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5 8.6 8.6 0 1 0 20.5 14.6Z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.1M12 19.3v2.1M4.3 4.3l1.5 1.5M18.2 18.2l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.3 19.7l1.5-1.5M18.2 5.8l1.5-1.5"/></svg></button>
       <button class="cart-btn" id="openCart" type="button" aria-label="Mi pedido: 0 productos">Mi pedido <span class="n" id="count" aria-live="polite">0</span></button>
     </nav>
   </div>
@@ -228,6 +233,46 @@
     </div>
   </section>
 
+  <section id="feedback" class="wrap" aria-labelledby="fb-t">
+    <div class="bar-head">
+      <h2 id="fb-t">Danos tu opinión</h2>
+      <p>¿Te gustó algo, echaste algo de menos o quieres sugerir un plato? Escríbenos: leemos todo y nos ayuda a mejorar.</p>
+    </div>
+    <div class="feedback">
+      <div class="feedback-side">
+        <h3>Tu mensaje llega directo al local</h3>
+        <p>No hace falta registrarse ni crear cuenta. Si quieres que te respondamos, deja un WhatsApp o correo (opcional).</p>
+        <ul class="feedback-tips">
+          <li>Cuéntanos qué pediste y cómo estuvo la atención.</li>
+          <li>Sugerencias de platos, horarios o del sitio web.</li>
+          <li>Si es un reclamo de un pedido, indica el código (#XXXXXX) y la fecha.</li>
+        </ul>
+      </div>
+      <form class="feedback-form" id="feedbackForm" novalidate>
+        <fieldset class="fb-kinds">
+          <legend>Tipo de mensaje</legend>
+          <label class="fb-kind"><input type="radio" name="fbKind" value="suggestion" checked><span>Sugerencia</span></label>
+          <label class="fb-kind"><input type="radio" name="fbKind" value="praise"><span>Felicitación</span></label>
+          <label class="fb-kind"><input type="radio" name="fbKind" value="complaint"><span>Reclamo</span></label>
+          <label class="fb-kind"><input type="radio" name="fbKind" value="other"><span>Otro</span></label>
+        </fieldset>
+        <div class="fb-field">
+          <label for="fbMsg">Mensaje</label>
+          <span class="fb-count" id="fbCount" aria-hidden="true">0/600</span>
+        </div>
+        <textarea id="fbMsg" name="message" rows="5" maxlength="600" required placeholder="Escribe aquí tu opinión o sugerencia…" aria-describedby="fbHint"></textarea>
+        <p class="fb-alt" id="fbHint">Máximo 600 caracteres. No incluyas datos sensibles (salud, documentos).</p>
+        <div class="fb-field">
+          <label for="fbContact">Contacto (opcional)</label>
+        </div>
+        <input id="fbContact" name="contact" maxlength="80" autocomplete="email" placeholder="WhatsApp o correo, si quieres respuesta">
+        <button class="add fb-send" id="fbSend" type="submit">Enviar opinión</button>
+        <p class="fb-status" id="fbStatus" role="status" aria-live="polite"></p>
+        <p class="fb-alt">¿Prefieres escribirnos por WhatsApp? <a data-wa-link target="_blank" rel="noopener noreferrer">Abrir el chat</a>. Tratamos tu mensaje según nuestra <a href="privacidad.html">política de privacidad</a>.</p>
+      </form>
+    </div>
+  </section>
+
 </main>
 
 <footer>
@@ -239,6 +284,7 @@
     <nav class="foot-links" aria-label="Información legal">
       <a href="terminos.html">Términos y condiciones</a>
       <a href="privacidad.html">Privacidad</a>
+      <a href="#feedback">Danos tu opinión</a>
     </nav>
   </div>
 </footer>

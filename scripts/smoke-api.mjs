@@ -47,6 +47,11 @@ ok(badId.status === 400, `id inválido → 400`);
 const unknown = await call("GET", "/api/order?id=3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f");
 ok(unknown.status === 404, `id inexistente → 404`);
 
+const noFeedback = await call("POST", "/api/feedback", { message: "" });
+ok(noFeedback.status === 422 && noFeedback.data?.error === "empty_message", `feedback vacío → 422 (${noFeedback.data?.error})`);
+const badFeedback = await call("POST", "/api/feedback", { kind: "inventado", message: "hola" });
+ok(badFeedback.status === 422 && badFeedback.data?.error === "invalid_kind", `feedback con tipo inválido → 422 (${badFeedback.data?.error})`);
+
 const unauth = await call("GET", "/api/admin/orders");
 ok(unauth.status === 401, `admin sin token → 401`);
 const badToken = await call("GET", "/api/admin/orders", null, { "X-Admin-Token": "nope" });
@@ -79,6 +84,12 @@ const lookup = await call("GET", `/api/order?id=${id}`);
 ok(lookup.status === 200 && lookup.data?.shortCode === created.data?.shortCode, `GET /api/order → ${lookup.status}`);
 ok(!("name" in (lookup.data || {})) && !("notes" in (lookup.data || {})), "la consulta pública no expone nombre/notas");
 
+const fbToken = "smoke_fb_" + Math.random().toString(36).slice(2, 12);
+const fb = await call("POST", "/api/feedback", { kind: "suggestion", message: "Prueba automática de humo (se puede ignorar).", contact: "smoke@example.com", clientToken: fbToken });
+ok(fb.status === 201 && fb.data?.ok, `POST /api/feedback → ${fb.status}: ${JSON.stringify(fb.data).slice(0, 100)}`);
+const fbAgain = await call("POST", "/api/feedback", { kind: "suggestion", message: "Prueba automática de humo (se puede ignorar).", clientToken: fbToken });
+ok(fbAgain.status === 200 && fbAgain.data?.idempotent === true && fbAgain.data?.id === fb.data?.id, `feedback idempotente → ${fbAgain.status}`);
+
 const adminToken = process.env.ORDER_WEBHOOK_TOKEN || "";
 if (adminToken) {
   const list = await call("GET", "/api/admin/orders?limit=5", null, { "X-Admin-Token": adminToken });
@@ -93,6 +104,11 @@ if (adminToken) {
   ok(prom.status === 200 && /feinkost_orders_total \d+/.test(prom.text || ""), "métricas Prometheus");
   const badSt = await call("POST", "/api/admin/status", { id, status: "inventado" }, { "X-Admin-Token": adminToken });
   ok(badSt.status === 422, `estado inválido → 422`);
+  const inbox = await call("GET", "/api/admin/feedback?limit=5", null, { "X-Admin-Token": adminToken });
+  ok(inbox.status === 200 && Array.isArray(inbox.data?.feedback), `admin lista feedback → ${inbox.status} (${inbox.data?.feedback?.length || 0})`);
+  ok(inbox.data?.feedback?.some(f => f.id === fb.data?.id), "el mensaje de humo aparece en el buzón");
+  const handled = await call("POST", "/api/admin/feedback", { id: fb.data?.id, handled: true }, { "X-Admin-Token": adminToken });
+  ok(handled.status === 200 && handled.data?.handled === true, `marcar feedback atendido → ${handled.status}`);
   // dejar el pedido de prueba cancelado para no ensuciar las ventas de producción
   await call("POST", "/api/admin/status", { id, status: "cancelled" }, { "X-Admin-Token": adminToken });
 } else {

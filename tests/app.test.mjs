@@ -416,7 +416,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v8"/);
+  assert.match(sw, /const VERSION = "v9"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -823,9 +823,10 @@ test("styles.css: sistema «sello» — papel de arroz, rojo torii, dorado, píl
   assert.match(css, /@keyframes spin\{to\{transform:rotate\(360deg\)\}\}/);
   assert.match(css, /\.seal-disc\{position:absolute;inset:15%;display:grid;place-items:center;border-radius:50%;background:var\(--gold\)/);
   // Etiqueta dorada y titular display sin cursiva
-  assert.match(css, /\.tag\{[^}]*border-radius:var\(--r-pill\);background:var\(--gold\);color:var\(--ink\)/);
+  assert.match(css, /\.tag\{[^}]*border-radius:var\(--r-pill\);background:var\(--gold\);color:var\(--on-gold\)/);
   assert.match(css, /\.hero h1\{[^}]*font-family:var\(--f-display\);font-weight:400/);
-  assert.match(css, /\.hero h1 em\{display:block;font-style:normal;color:var\(--red\)\}/);
+  // En claro --red-edge es el rojo torii #c10d10; en noche sube de luz para leerse sobre tinta
+  assert.match(css, /\.hero h1 em\{display:block;font-style:normal;color:var\(--red-edge\)\}/);
   // Perfil redondeado coherente: nada de esquinas rectas salvo el enlace de salto
   const allowed = ["var(--r-sm)","var(--r-md)","var(--r-lg)","var(--r-pill)","50%","var(--r-lg) var(--r-lg) 0 0","var(--r-md) var(--r-md) 0 0","0 0 var(--r-sm) 0"];
   for (const m of css.matchAll(/border-radius:\s*([^;}]+)/g)) {
@@ -843,15 +844,16 @@ test("styles.css: sistema «sello» — papel de arroz, rojo torii, dorado, píl
   }
   // Bloques: portada clara, banda de datos en tinta, destacado rojo, ubicación en tinta, tarjetas redondeadas
   assert.match(css, /\.hero\{position:relative;overflow:hidden\}/);
-  assert.match(css, /\.band\{background:var\(--ink\);color:var\(--paper\)\}/);
-  assert.match(css, /\.feature\{[^}]*background:var\(--red\);color:var\(--paper\);border-radius:var\(--r-lg\)/);
-  assert.match(css, /\.loc\{[^}]*background:var\(--ink\);color:var\(--paper\);border-radius:var\(--r-lg\) var\(--r-lg\) 0 0\}/);
-  assert.match(css, /\.card\{[^}]*background:var\(--paper-2\);border:2px solid var\(--ink\);border-radius:var\(--r-md\)/);
-  assert.match(css, /\.tab\[aria-selected="true"\]\{background:var\(--ink\);color:var\(--paper\)\}/);
+  // Los bloques invertidos usan los tokens semánticos (en claro equivalen a tinta/papel; en noche se dan vuelta)
+  assert.match(css, /\.band\{background:var\(--block\);color:var\(--on-block\)\}/);
+  assert.match(css, /\.feature\{[^}]*background:var\(--red\);color:var\(--on-accent\);border-radius:var\(--r-lg\)/);
+  assert.match(css, /\.loc\{[^}]*background:var\(--block\);color:var\(--on-block\);border-radius:var\(--r-lg\) var\(--r-lg\) 0 0\}/);
+  assert.match(css, /\.card\{[^}]*background:var\(--paper-2\);border:2px solid var\(--stroke\);border-radius:var\(--r-md\)/);
+  assert.match(css, /\.tab\[aria-selected="true"\]\{background:var\(--block\);color:var\(--on-block\)\}/);
   // Enlace de salto y scrollspy
   assert.match(css, /\.skip\{position:absolute;left:-9999px/);
   assert.match(css, /\.skip:focus\{left:0\}/);
-  assert.match(css, /\.nav-links a\[aria-current="true"\]\{background:var\(--ink\);color:var\(--paper\)\}/);
+  assert.match(css, /\.nav-links a\[aria-current="true"\]\{background:var\(--block\);color:var\(--on-block\)\}/);
 });
 
 test("index.html: portada «sello» (enlace de salto, sello giratorio, banda de datos y sin precios a mano)", async () => {
@@ -918,4 +920,217 @@ test("telUrl y enlaces de llamada derivan de SITE", async () => {
   const { telUrl, siteStrings: ss } = await import("../app.js");
   assert.equal(telUrl(), "tel:+56949063435");
   assert.ok(ss().waDisplay.includes("4906"));
+});
+
+
+/* ===== Ronda noche + feedback (31 dic 2026) ===== */
+
+const LUM = hex => {
+  const c = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16) / 255)
+    .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const RATIO = (a, b) => { const [x, y] = [LUM(a), LUM(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+/** Lee los tokens `--x:#hex` de un bloque de styles.css (texto entre llaves). */
+const tokensDe = (css, inicio) => {
+  const i = css.indexOf(inicio);
+  assert.ok(i >= 0, `no se encontró el bloque ${inicio}`);
+  const bloque = css.slice(i, css.indexOf("{", i));
+  const abre = css.indexOf("{", i);
+  let level = 0, fin = abre;
+  for (let j = abre; j < css.length; j++) {
+    if (css[j] === "{") level++;
+    else if (css[j] === "}") { level--; if (level === 0) { fin = j; break; } }
+  }
+  const out = {};
+  for (const m of css.slice(abre, fin).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+};
+
+test("modo noche: tokens oscuros (tinta de fondo, papel de arroz de texto) y contraste AA", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  // Dos formas de activarlo: atributo explícito y preferencia del sistema (sin elección guardada)
+  assert.match(css, /:root\[data-theme="dark"\]\{/);
+  assert.match(css, /@media \(prefers-color-scheme:dark\)\{\s*:root:not\(\[data-theme="light"\]\)\{/);
+  const claro = tokensDe(css, ":root{\n  --ink:#1d1712");
+  const noche = tokensDe(css, ':root[data-theme="dark"]{');
+  // En claro los tokens semánticos apuntan a la paleta «sello» de siempre
+  assert.equal(claro["--block"], "#1d1712");
+  assert.equal(claro["--on-block"], "#fdf3e3");
+  assert.equal(claro["--on-accent"], "#fdf3e3");
+  assert.equal(claro["--on-gold"], "#1d1712");
+  assert.equal(claro["--field"], "#ffffff");
+  assert.equal(claro["--stroke"], "#1d1712");
+  // En noche el fondo es tinta y el texto, papel de arroz
+  assert.equal(noche["--paper"], "#16110d");
+  assert.equal(noche["--paper-2"], "#211913");
+  assert.equal(noche["--ink"], "#f4e7d3");
+  assert.equal(noche["--block"], "#0d0906");
+  assert.equal(noche["--field"], "#1a130e");
+  // El bloque oscuro declara color-scheme:dark (controles nativos acordes)
+  assert.match(css, /:root\[data-theme="dark"\]\{[^}]*color-scheme:dark;/);
+  assert.match(css, /:root\{[\s\S]*?color-scheme:light;[\s\S]*?\}/, "el tema claro declara color-scheme:light");
+  // Las secciones oscuras del tema claro (.band, .loc, .eyebrow…) usan el token, no --ink
+  assert.match(css, /\.band\{background:var\(--block\);color:var\(--on-block\)\}/);
+  assert.match(css, /\.loc\{[^}]*background:var\(--block\);color:var\(--on-block\)/);
+  assert.match(css, /\.tab\[aria-selected="true"\]\{background:var\(--block\);color:var\(--on-block\)\}/);
+  assert.match(css, /\.feature\{[^}]*background:var\(--red\);color:var\(--on-accent\)/);
+  assert.match(css, /\.btn-gold\{[^}]*background:var\(--gold\);color:var\(--on-gold\)/);
+  // Prohibiciones de la identidad: en ambos temas, rojo → papel; dorado → tinta; nunca al revés
+  assert.equal(noche["--on-accent"], "#fdf3e3");
+  assert.equal(noche["--on-gold"], "#1d1712");
+  // El rojo de texto/iconos sube a coral en modo noche para leerse sobre tinta
+  assert.equal(claro["--red-edge"], "#c10d10");
+  assert.equal(noche["--red-edge"], "#f05a4a");
+  // Contraste WCAG AA de los pares que se ven en modo noche
+  const pares = [
+    ["ink", "paper", 7], ["ink-2", "paper", 7], ["ink", "paper-2", 7], ["muted", "paper", 4.5], ["muted", "paper-2", 4.5],
+    ["faint", "paper", 4.5], ["red-2", "paper", 4.5], ["red-2", "paper-2", 4.5], ["green-text", "paper", 4.5],
+    ["on-accent", "red", 4.5], ["on-accent", "green", 4.5], ["on-gold", "gold", 4.5],
+    ["red-edge", "paper", 4.5], ["red-edge", "paper-2", 4.5],
+    ["on-block", "block", 7], ["gold", "block", 4.5], ["on-block-soft", "block", 4.5],
+    ["ink", "field", 7], ["muted", "field", 4.5], ["ink", "field-checked", 7],
+    ["focus", "paper", 3], ["gold", "paper", 3], ["ink-2", "paper-2", 4.5],
+  ];
+  for (const [a, b, min] of pares) {
+    const va = noche[`--${a}`], vb = noche[`--${b}`];
+    assert.ok(va && vb, `faltan tokens --${a} o --${b} en modo noche`);
+    if (/^#([0-9a-f]{6})$/i.test(va) && /^#([0-9a-f]{6})$/i.test(vb)) {
+      const r = RATIO(va, vb);
+      assert.ok(r >= min, `modo noche: --${a} sobre --${b} debe ser ≥ ${min}:1 (es ${r.toFixed(2)})`);
+    }
+  }
+  // En modo noche no se cuela ningún rgba(29,23,18,…) del tema claro en las reglas base
+  // Fuera del :root claro (donde se definen los tokens), las reglas no usan colores fijos:
+  // todo pasa por tokens para que el modo noche funcione sin duplicar el CSS.
+  const reglas = css.slice(css.indexOf("}", css.indexOf(":root{")), css.indexOf("/* ===== Modo noche"));
+  assert.equal(reglas.includes("rgba(29,23,18"), false, "las reglas base usan tokens, no rgba fijos");
+  assert.equal(reglas.includes("rgba(253,243,227"), false, "las reglas base usan tokens, no papel fijo");
+  assert.equal(reglas.includes("background:#fff"), false);
+  assert.equal(reglas.includes("#e9dcc7"), false);
+  // El selector de tema es un botón de 44px con icono sol/luna
+  assert.match(css, /\.theme-toggle\{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;border-radius:50%/);
+  assert.match(css, /:root\[data-theme="dark"\] \.theme-toggle \.ic-sun\{display:block\}/);
+});
+
+test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la alterna", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const init = await readFile(new URL("../theme-init.js", import.meta.url), "utf8");
+  assert.match(init, /localStorage\.getItem\("feinkost\.theme"\)/);
+  assert.match(init, /document\.documentElement\.setAttribute\("data-theme", saved\)/);
+  assert.doesNotMatch(init, /innerHTML|eval\(|document\.write/);
+  const theme = await readFile(new URL("../theme.js", import.meta.url), "utf8");
+  assert.match(theme, /export const THEME_KEY = "feinkost\.theme"/);
+  assert.match(theme, /export const THEME_META = \{ light: "#1d1712", dark: "#16110d" \}/);
+  assert.match(theme, /export function setupTheme\(\)/);
+  assert.match(theme, /includes\('meta\[name="theme-color"\]'\)|meta\[name="theme-color"\]/);
+  // Funciones puras: sistema → claro por defecto, elección guardada manda, botón alterna
+  const { resolvedTheme, nextTheme, normalizeTheme } = await import("../app.js");
+  assert.equal(normalizeTheme("dark"), "dark");
+  assert.equal(normalizeTheme("otro"), null);
+  assert.equal(resolvedTheme(null, true), "dark");
+  assert.equal(resolvedTheme(null, false), "light");
+  assert.equal(resolvedTheme("light", true), "light");
+  assert.equal(resolvedTheme("dark", false), "dark");
+  assert.equal(nextTheme("dark"), "light");
+  assert.equal(nextTheme("light"), "dark");
+  // Todas las páginas cargan theme-init.js en el <head> (antes del CSS), sin inline
+  for (const f of ["index.html", "terminos.html", "privacidad.html", "admin.html"]) {
+    const doc = await readFile(new URL(`../${f}`, import.meta.url), "utf8");
+    assert.match(doc, /<script src="theme-init\.js"><\/script>\s*<link rel="stylesheet" href="styles\.css">/, `${f}: theme-init antes del CSS`);
+    assert.match(doc, /<button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a tema oscuro"/, `${f}: botón de tema`);
+    assert.match(doc, /<meta name="theme-color" content="#1d1712">\s*<meta name="theme-color" content="#fdf3e3" media="\(prefers-color-scheme: light\)">\s*<meta name="theme-color" content="#16110d" media="\(prefers-color-scheme: dark\)">/, `${f}: theme-color por esquema`);
+    assert.doesNotMatch(doc, /style="|<style>/, `${f}: sin estilos inline`);
+  }
+  const adminJs = await readFile(new URL("../admin.js", import.meta.url), "utf8");
+  assert.match(adminJs, /import \{ setupTheme \} from "\.\/theme\.js"/);
+  const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes('"/theme-init.js"') && sw.includes('"/theme.js"'), "sw precachea el tema");
+  assert.match(sw, /const VERSION = "v9"/);
+});
+
+test("feedback: validación del cliente coherente con el servidor", async () => {
+  const { validateFeedback, FEEDBACK_KINDS, FB_LIMITS } = await import("../app.js");
+  const { validateFeedback: serverValidate, LIMITS } = await import("../server/validate.js");
+  assert.deepEqual(FEEDBACK_KINDS.map(k => k.id), ["suggestion", "praise", "complaint", "other"]);
+  assert.equal(FB_LIMITS.maxMessage, LIMITS.maxFeedback);
+  assert.equal(FB_LIMITS.maxContact, LIMITS.maxContact);
+  const ok = validateFeedback({ kind: "praise", message: "  Muy rico el sushi burger  ", contact: "  @cliente " });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.value, { kind: "praise", message: "Muy rico el sushi burger", contact: "@cliente", clientToken: null });
+  assert.equal(validateFeedback({ kind: "suggestion", message: "hola" }).value.contact, null);
+  assert.equal(validateFeedback({ kind: "suggestion", message: "   " }).error, "empty_message");
+  assert.equal(validateFeedback({ kind: "inventado", message: "hola" }).error, "invalid_kind");
+  assert.equal(validateFeedback({ kind: "other", message: "x".repeat(601) }).error, "message_too_long");
+  assert.equal(validateFeedback({ kind: "other", message: "hola", contact: "y".repeat(81) }).error, "contact_too_long");
+  // Mismo veredicto en cliente y servidor para los casos límite
+  const casos = [
+    { kind: "suggestion", message: "ok" },
+    { kind: "other", message: "" },
+    { kind: "x", message: "hola" },
+    { kind: "praise", message: "x".repeat(600) },
+    { kind: "praise", message: "x".repeat(601) },
+    { kind: "complaint", message: "hola", contact: "z".repeat(80) },
+    { kind: "complaint", message: "hola", contact: "z".repeat(81) },
+    { kind: "suggestion", message: "hola", clientToken: "web_1234567890abcdef" },
+    { kind: "suggestion", message: "hola", clientToken: "mal token" },
+  ];
+  for (const c of casos) {
+    assert.equal(validateFeedback(c).ok, serverValidate(c).ok, `cliente y servidor coinciden en ${JSON.stringify(c).slice(0, 60)}`);
+  }
+});
+
+test("index.html: sección de feedback accesible, enlazada desde el menú y el pie", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /<section id="feedback" class="wrap" aria-labelledby="fb-t">/);
+  assert.match(html, /<h2 id="fb-t">Danos tu opinión<\/h2>/);
+  assert.match(html, /<form class="feedback-form" id="feedbackForm" novalidate>/);
+  // Grupos de radio con fieldset/legend y etiquetas visibles
+  assert.match(html, /<fieldset class="fb-kinds">\s*<legend>Tipo de mensaje<\/legend>/);
+  for (const [val, label] of [["suggestion", "Sugerencia"], ["praise", "Felicitación"], ["complaint", "Reclamo"], ["other", "Otro"]]) {
+    assert.match(html, new RegExp(`name="fbKind" value="${val}"[^>]*><span>${label}</span>`));
+  }
+  // Mensaje con contador, límite y pista; contacto opcional
+  assert.match(html, /<label for="fbMsg">Mensaje<\/label>/);
+  assert.match(html, /<span class="fb-count" id="fbCount" aria-hidden="true">0\/600<\/span>/);
+  assert.match(html, /<textarea id="fbMsg" name="message" rows="5" maxlength="600" required[^>]*aria-describedby="fbHint"><\/textarea>/);
+  assert.match(html, /<input id="fbContact" name="contact" maxlength="80"/);
+  assert.match(html, /<button class="add fb-send" id="fbSend" type="submit">Enviar opinión<\/button>/);
+  // Región viva para el resultado y alternativa por WhatsApp
+  assert.match(html, /<p class="fb-status" id="fbStatus" role="status" aria-live="polite"><\/p>/);
+  assert.match(html, /id="feedback"[\s\S]*data-wa-link[\s\S]*privacidad\.html/);
+  // Enlazada desde la navegación y el pie
+  assert.match(html, /<a href="#feedback">Opinión<\/a>/);
+  assert.match(html, /<a href="#feedback">Danos tu opinión<\/a>/);
+  // Los legales explican el buzón
+  const priv = await readFile(new URL("../privacidad.html", import.meta.url), "utf8");
+  assert.match(priv, /Buzón de opiniones/);
+  assert.match(priv, /feinkost\.theme/);
+  assert.match(priv, /Supabase/);
+  const term = await readFile(new URL("../terminos.html", import.meta.url), "utf8");
+  assert.match(term, /index\.html#feedback/);
+  // El panel tiene la bandeja de opiniones
+  const admin = await readFile(new URL("../admin.html", import.meta.url), "utf8");
+  assert.match(admin, /<section id="inbox" aria-labelledby="inbox-t">/);
+  assert.match(admin, /<h2 id="inbox-t">Buzón de opiniones<\/h2>/);
+  assert.match(admin, /<div id="feedbackList" aria-live="polite"><\/div>/);
+  const adminJs = await readFile(new URL("../admin.js", import.meta.url), "utf8");
+  assert.match(adminJs, /\/api\/admin\/feedback\?limit=50/);
+  assert.match(adminJs, /Opiniones pendientes/);
+});
+
+test("feedback: estilos con targets de 44px y regiones de estado", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.fb-kind span\{display:inline-flex;align-items:center;min-height:44px/);
+  assert.match(css, /\.fb-kind input:focus-visible \+ span\{outline:3px solid var\(--focus\)/);
+  assert.match(css, /\.fb-send\{margin-top:16px;align-self:flex-start;min-height:48px/);
+  assert.match(css, /\.fb-status\[data-state="ok"\]\{color:var\(--green-text\)\}/);
+  assert.match(css, /\.fb-status\[data-state="error"\]\{color:var\(--red-2\)\}/);
+  assert.match(css, /\.fb-kind input:checked \+ span\{background:var\(--block\);color:var\(--on-block\)\}/);
+  assert.match(css, /@media \(max-width:900px\)\{\s*\.feedback\{grid-template-columns:1fr\}/);
 });

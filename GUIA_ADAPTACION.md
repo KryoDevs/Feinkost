@@ -10,7 +10,8 @@ Esta plantilla es una **carta digital con carrito que envía el pedido por Whats
 |---|---|
 | `index.html` | Portada: hero, menú (se pinta solo), ubicación, contacto, carrito. |
 | `app.js` | **Todo lo configurable** (`SITE` y `CATS`) + lógica del carrito. |
-| `styles.css` | Estilos (colores en `:root`). |
+| `styles.css` | Estilos (colores en `:root` y en el bloque `[data-theme="dark"]`). |
+| `theme-init.js`, `theme.js` | Tema claro/noche: preferencia guardada, botón de la cabecera, `theme-color` y favicon. |
 | `terminos.html`, `privacidad.html` | Páginas legales chilenas. |
 | `manifest.webmanifest`, `sw.js` | PWA (instalable + offline básico). |
 | `photos/`, `logo.png`, iconos, `og-image.png` | Imágenes (iconos e `og-image.png` con la identidad «sello»). |
@@ -44,9 +45,11 @@ El resto del sitio (footer, tarjetas, horarios, JSON-LD, estado abierto/cerrado,
 
 - `logo.png` (512×512), `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` (180×180). Los tres iconos se generan con el logo circular recortado sobre el dorado de la identidad (`#f6b11c`) y un aro de tinta (`#1d1712`); si cambias de paleta, regenéralos.
 - `og-image.png` 1200×630 con la identidad «sello»: fondo papel de arroz (`#fdf3e3`) con trama de puntos, logo circular arriba a la izquierda con «Feinkost» en Calistoga, titular «Handrolls, onigiris» en tinta + «y sushi burger» en rojo torii, sello circular giratorio con el logo a la derecha y banda inferior en tinta con dirección, horario y WhatsApp. Se generó con resvg a partir de un SVG; si cambias de marca, rehazla con los mismos elementos y colores del sitio.
-- Colores y tipografías: `:root` en `styles.css` (`--ink`, `--paper`, `--paper-2`, `--red`, `--red-2`, `--gold`, `--green`, `--f-*`, `--r-*`…). Mantén el contraste AA de los tokens sobre el papel (hay un test que lo verifica). Ojo: el dorado **no** se usa como texto sobre rojo (3.37:1); sobre rojo va papel.
+- Colores y tipografías: `:root` en `styles.css` (`--ink`, `--paper`, `--paper-2`, `--red`, `--red-2`, `--gold`, `--green`, `--f-*`, `--r-*`…) y los **tokens semánticos** que usan los componentes (`--block`/`--on-block` para los bloques invertidos, `--on-accent` para el texto sobre rojo/verde, `--on-gold` para el texto sobre dorado, `--stroke` para bordes, `--field` para campos, `--red-edge` para texto/iconos rojos, `--focus` para el foco). Mantén el contraste AA de los tokens en **ambos temas** (hay un test que lo verifica). Ojo: el dorado **no** se usa como texto sobre rojo (3.37:1); sobre rojo va papel. Si cambias la paleta, actualiza también el bloque `:root[data-theme="dark"]` y su copia dentro de `@media (prefers-color-scheme:dark)` (y sus aserciones en `tests/app.test.mjs`), y regenera `favicon`/iconos si hace falta.
 - Motivos de la identidad «sello» (casi todos en `styles.css`): papel de arroz con trama de puntos, sello circular giratorio `.seal` con texto en `textPath` (`FEINKOST · FOODTRUCK · PAILLACO · LOS RÍOS`) y disco dorado con el logo, etiquetas píldora `.tag` doradas, títulos en Calistoga (redonda, sin cursivas), texto en Hanken Grotesk, cifras y etiquetas en Space Mono, tarjetas `.card` redondeadas (18px) con borde de tinta y foto que ocupa todo el ancho, destacado `.feature` rojo con franja dorada y foto cuadrada, banda de datos `.band` en tinta, ubicación `.loc` en tinta con esquinas superiores redondeadas y botones píldora. Las esquinas redondeadas son la norma (solo el enlace de salto `.skip` conserva una esquina recta); el logo siempre va en círculo.
 - Fuentes: van en `fonts/` (woff2, licencia OFL) y se declaran con `@font-face`; si cambias de familias, actualiza los `@font-face`, `--f-display/--f-body/--f-mono`, el `<link rel="preload">` de `index.html` y `PRECACHE` en `sw.js`. Hoy: Calistoga (títulos), Hanken Grotesk variable (texto) y Space Mono (cifras).
+- Tema noche: `theme-init.js` y `theme.js` son genéricos (no llevan colores salvo `THEME_META` con los `theme-color`). Si cambias la tinta, actualiza `THEME_META` en `theme.js`, los `<meta name="theme-color">` de las cuatro páginas y `theme_color`/`background_color` del manifest.
+- Feedback: el formulario «Danos tu opinión» (`#feedback` en `index.html`), la validación (`validateFeedback` en `app.js` y `server/validate.js`), la API (`api/feedback.js`, `api/admin/feedback.js`) y el buzón del panel son genéricos; solo cambian los textos. La tabla `feedback` y las RPC `submit_feedback`/`mark_feedback_handled` viven en Supabase (ver README → migraciones).
 - `photos/*.webp` (4:3, 800×600 aprox.). Reemplaza **todas** las de Feinkost.
 
 ### 2.4 Dominio y metadatos
@@ -66,7 +69,7 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 ### 2.6 Configuración de producción
 
 - `vercel.json`: buildCommand `echo`, outputDirectory `"."`, cabeceras. La CSP ya permite `wa.me`; si agregas scripts externos (analítica, mapas embebidos, fuentes), **actualiza la CSP** o no cargarán.
-- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v8`).
+- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v9`).
 - `manifest.webmanifest`: `name`, `short_name`, `description`, colores, `id`, `shortcuts`.
 - Borra las variables/archivos que no uses (no hay `.env`).
 
@@ -74,7 +77,7 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 
 ```bash
 npm install        # no hay dependencias; solo crea node_modules si añades alguna
-npm test           # tests unitarios (node --test)
+npm test           # tests unitarios e integración (node --test)
 npm run check      # assets, manifest, sitemap, sw, legales, vercel.json
 npm run serve      # http://localhost:3000
 ```

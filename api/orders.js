@@ -12,36 +12,12 @@
 import { validateOrder } from "../server/validate.js";
 import { pgGet, pgRpc, supaConfigured } from "../server/supabase.js";
 import { jsonResponse } from "../server/http.js";
+import { rateLimit } from "../server/ratelimit.js";
 import { loadCatalog } from "./menu.js";
 
 export const config = { runtime: "nodejs" };
 
 const RATE = { max: 20, windowMs: 10 * 60 * 1000 };
-
-async function hashIp(request) {
-  const fwd = request.headers.get("x-forwarded-for") || request.headers.get("x-real-vercel-forwarded-for") || "";
-  const ip = fwd.split(",")[0].trim() || "unknown";
-  const salt = process.env.RATE_LIMIT_SALT || "feinkost-rate";
-  const data = new TextEncoder().encode(`${salt}:${ip}`);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(digest)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function rateLimit(request) {
-  if (!supaConfigured()) return { ok: true };
-  try {
-    const bucket = await hashIp(request);
-    const windowStart = new Date(Math.floor(Date.now() / RATE.windowMs) * RATE.windowMs).toISOString();
-    const count = await pgRpc("bump_rate_limit", { p_bucket: bucket, p_window: windowStart });
-    if (Number(count) > RATE.max) {
-      const retry = Math.ceil((RATE.windowMs - (Date.now() % RATE.windowMs)) / 1000);
-      return { ok: false, retryAfter: retry };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: true }; // si el limitador falla, no se tumban los pedidos
-  }
-}
 
 export async function fetch(request) {
   if (request.method !== "POST") {
@@ -54,7 +30,7 @@ export async function fetch(request) {
     return jsonResponse(400, { error: "invalid_json", message: "El cuerpo no es JSON válido." });
   }
 
-  const limited = await rateLimit(request);
+  const limited = await rateLimit(request, RATE);
   if (!limited.ok) {
     return jsonResponse(429,
       { error: "rate_limited", message: "Demasiados pedidos seguidos. Espera unos minutos." },

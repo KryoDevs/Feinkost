@@ -6,7 +6,10 @@
  * - Lista pedidos con GET /api/admin/orders (Bearer del access_token).
  * - Cambia estado con POST /api/admin/status.
  * - Métricas con GET /api/admin/metrics.
+ * - Buzón de opiniones con GET/POST /api/admin/feedback.
+ * - Tema claro/noche con el mismo botón y la misma lógica que la portada.
  */
+import { setupTheme } from "./theme.js";
 const SB_URL = "https://lnumczkramhhfsyfphgr.supabase.co";
 const SB_ANON = "sb_publishable_TXytLE8QvJk2opAyk-w8OQ__kqgeBos";
 const SESSION_KEY = "feinkost.admin.session";
@@ -79,11 +82,14 @@ async function api(path, opts = {}) {
 function renderMetrics(m) {
   const box = $("#metricCards");
   if (!box || !m) return;
+  const fb = m.feedback || { total: 0, pending: 0 };
   const cards = [
     ["Pedidos hoy", String(m.orders.today)],
     ["Ventas hoy", fmt(m.orders.todayRevenueCLP)],
     ["Pedidos totales", String(m.orders.total)],
     ["Ventas totales", fmt(m.orders.revenueCLP)],
+    ["Opiniones pendientes", String(fb.pending)],
+    ["Opiniones totales", String(fb.total)],
   ];
   box.innerHTML = cards.map(([k, v]) =>
     `<div class="admin-card"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("");
@@ -119,6 +125,63 @@ function renderOrders(orders) {
   }).join("");
 }
 
+const FB_KIND_LABEL = {
+  suggestion: "Sugerencia", praise: "Felicitación", complaint: "Reclamo", other: "Otro",
+};
+
+function renderFeedback(items) {
+  const box = $("#feedbackList");
+  if (!box) return;
+  if (!items.length) {
+    box.innerHTML = `<p class="empty">Todavía no hay mensajes en el buzón.</p>`;
+    return;
+  }
+  box.innerHTML = items.map(f => {
+    const kind = FB_KIND_LABEL[f.kind] || f.kind;
+    const action = f.handled
+      ? `<span class="admin-done">Atendido</span> <button type="button" class="tab admin-act" data-fb="${esc(f.id)}" data-handled="0">Reabrir</button>`
+      : `<button type="button" class="tab admin-act" data-fb="${esc(f.id)}" data-handled="1">Marcar como atendido</button>`;
+    return `<article class="admin-fb" data-feedback="${esc(f.id)}">
+      <div class="admin-fb-head">
+        <span class="admin-fb-kind">${esc(kind)}</span>
+        <span class="os-badge" data-os="${f.handled ? "delivered" : "pending"}">${f.handled ? "Atendido" : "Nuevo"}</span>
+        <span class="admin-order-meta">${esc(fmtDate(f.createdAt))}</span>
+      </div>
+      <p class="admin-fb-msg">${esc(f.message)}</p>
+      <p class="admin-fb-foot">${f.contact ? `Contacto: ${esc(f.contact)}` : "Sin contacto (no pidió respuesta)"}</p>
+      <div class="admin-acts">${action}</div>
+    </article>`;
+  }).join("");
+}
+
+async function loadFeedback() {
+  try {
+    $("#inboxErr").hidden = true;
+    const res = await api("/api/admin/feedback?limit=50");
+    renderFeedback(res.feedback || []);
+  } catch (e) {
+    const err = $("#inboxErr");
+    err.textContent = e.message;
+    err.hidden = false;
+  }
+}
+
+async function setFeedbackHandled(id, handled) {
+  try {
+    $("#inboxErr").hidden = true;
+    await api("/api/admin/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, handled }),
+    });
+    await loadAll();
+  } catch (e) {
+    const err = $("#inboxErr");
+    err.textContent = e.message;
+    err.hidden = false;
+  }
+}
+
 /* ---------- Datos ---------- */
 async function loadAll() {
   try {
@@ -129,6 +192,7 @@ async function loadAll() {
     ]);
     renderMetrics(metrics);
     renderOrders(orders.orders || []);
+    await loadFeedback();
   } catch (e) {
     const err = $("#panelErr");
     err.textContent = e.message;
@@ -170,6 +234,7 @@ function logout() {
 
 /* ---------- Eventos ---------- */
 function init() {
+  setupTheme();
   document.querySelectorAll("[data-year]").forEach(el => { el.textContent = String(new Date().getFullYear()); });
 
   $("#loginForm").addEventListener("submit", async e => {
@@ -213,6 +278,12 @@ function init() {
   $("#orders").addEventListener("click", e => {
     const b = e.target.closest("button[data-status]");
     if (b) setStatus(b.dataset.id, b.dataset.status);
+  });
+
+  $("#inboxRefresh").addEventListener("click", loadAll);
+  $("#feedbackList").addEventListener("click", e => {
+    const b = e.target.closest("button[data-fb]");
+    if (b) setFeedbackHandled(b.dataset.fb, b.dataset.handled === "1");
   });
 
   // Sesión guardada → entra directo

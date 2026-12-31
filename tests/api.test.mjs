@@ -18,6 +18,8 @@ const { fetch: health } = await import("../api/health.js");
 const { fetch: adminOrders } = await import("../api/admin/orders.js");
 const { fetch: adminStatus } = await import("../api/admin/status.js");
 const { fetch: adminMetrics } = await import("../api/admin/metrics.js");
+const { fetch: feedback } = await import("../api/feedback.js");
+const { fetch: adminFeedback } = await import("../api/admin/feedback.js");
 
 const call = async (handler, path, { method = "GET", body, headers = {} } = {}) => {
   const init = { method, headers: { ...headers } };
@@ -256,4 +258,123 @@ test("POST /api/orders: la idempotencia devuelve también pickupTime", async () 
   assert.equal(again.data.idempotent, true);
   assert.equal(again.data.pickupTime, "21:15");
   assert.equal(again.data.id, first.data.id);
+});
+
+
+/* ===== Buzón de opiniones (feedback) ===== */
+let feedbackId = null;
+const fbToken = "web_" + Math.random().toString(36).slice(2, 14);
+
+test("POST /api/feedback guarda un mensaje validado y devuelve su id", async () => {
+  const r = await call(feedback, "/api/feedback", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.40" },
+    body: { kind: "praise", message: "  El sushi burger estaba increíble  ", contact: "  @cliente ", clientToken: fbToken },
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.ok, true);
+  assert.match(r.data.id, /^[0-9a-f-]{36}$/);
+  assert.ok(r.data.createdAt);
+  feedbackId = r.data.id;
+  // No devuelve el texto ni el contacto (el buzón solo se lee desde admin)
+  assert.equal("message" in r.data, false);
+  assert.equal("contact" in r.data, false);
+});
+
+test("POST /api/feedback es idempotente con el mismo clientToken", async () => {
+  const r = await call(feedback, "/api/feedback", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.40" },
+    body: { kind: "praise", message: "El sushi burger estaba increíble", clientToken: fbToken },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.idempotent, true);
+  assert.equal(r.data.id, feedbackId);
+});
+
+test("POST /api/feedback rechaza payloads inválidos sin guardar nada", async () => {
+  const before = (await call(adminMetrics, "/api/admin/metrics", { headers: ADMIN })).data.feedback.total;
+  const cases = [
+    [{ message: "" }, "empty_message"],
+    [{ message: "   " }, "empty_message"],
+    [{ kind: "suggestion" }, "empty_message"],
+    [{ kind: "inventado", message: "hola" }, "invalid_kind"],
+    [{ message: 123 }, "invalid_body"],
+    [{ message: "x".repeat(601) }, "message_too_long"],
+    [{ message: "hola", contact: "y".repeat(81) }, "contact_too_long"],
+    [{ message: "hola", contact: 42 }, "invalid_contact"],
+    [{ message: "hola", clientToken: "bad token!" }, "invalid_token"],
+  ];
+  for (const [body, code] of cases) {
+    const r = await call(feedback, "/api/feedback", { method: "POST", headers: { "x-forwarded-for": "203.0.113.41" }, body });
+    assert.equal(r.status, 422, JSON.stringify(body).slice(0, 60));
+    assert.equal(r.data.error, code, JSON.stringify(body).slice(0, 60));
+    assert.ok(r.data.message.length > 3);
+  }
+  const after = (await call(adminMetrics, "/api/admin/metrics", { headers: ADMIN })).data.feedback.total;
+  assert.equal(after, before, "ningún mensaje inválido se guardó");
+});
+
+test("POST /api/feedback: método y JSON inválidos", async () => {
+  const get = await call(feedback, "/api/feedback");
+  assert.equal(get.status, 405);
+  const res = await feedback(new Request("https://feinkost.vercel.app/api/feedback", { method: "POST", body: "{no es json", headers: { "Content-Type": "application/json" } }));
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, "invalid_json");
+});
+
+test("admin feedback: requiere token y lista los mensajes del buzón", async () => {
+  assert.equal((await call(adminFeedback, "/api/admin/feedback")).status, 401);
+  assert.equal((await call(adminFeedback, "/api/admin/feedback", { headers: { "x-admin-token": "otro" } })).status, 401);
+  const r = await call(adminFeedback, "/api/admin/feedback?limit=10", { headers: ADMIN });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.via, "token");
+  const mine = r.data.feedback.find(f => f.id === feedbackId);
+  assert.ok(mine, "aparece el mensaje recién creado");
+  assert.equal(mine.kind, "praise");
+  assert.equal(mine.message, "El sushi burger estaba increíble");
+  assert.equal(mine.contact, "@cliente");
+  assert.equal(mine.handled, false);
+  assert.ok(mine.createdAt);
+});
+
+test("admin feedback: marca atendido y reabre; valida el id", async () => {
+  const done = await call(adminFeedback, "/api/admin/feedback", { method: "POST", headers: ADMIN, body: { id: feedbackId, handled: true } });
+  assert.equal(done.status, 200);
+  assert.equal(done.data.handled, true);
+  let list = await call(adminFeedback, "/api/admin/feedback?limit=10", { headers: ADMIN });
+  assert.equal(list.data.feedback.find(f => f.id === feedbackId).handled, true);
+  const reopen = await call(adminFeedback, "/api/admin/feedback", { method: "POST", headers: ADMIN, body: { id: feedbackId, handled: false } });
+  assert.equal(reopen.data.handled, false);
+  const badId = await call(adminFeedback, "/api/admin/feedback", { method: "POST", headers: ADMIN, body: { id: "x", handled: true } });
+  assert.equal(badId.status, 400);
+  const unknown = await call(adminFeedback, "/api/admin/feedback", { method: "POST", headers: ADMIN, body: { id: "3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f", handled: true } });
+  assert.equal(unknown.status, 404);
+});
+
+test("métricas: el buzón aparece en JSON, en Prometheus y en health", async () => {
+  const m = await call(adminMetrics, "/api/admin/metrics", { headers: ADMIN });
+  assert.equal(m.status, 200);
+  assert.ok(m.data.feedback.total >= 1);
+  assert.ok(m.data.feedback.pending >= 1);
+  assert.equal(m.data.feedback.byKind.praise >= 1, true);
+  assert.equal(m.data.counters.feedback_received >= 1, true);
+  const prom = await call(adminMetrics, "/api/admin/metrics?format=prom", { headers: ADMIN });
+  assert.equal(prom.status, 200);
+  assert.match(prom.data, /feinkost_feedback_total \d+/);
+  assert.match(prom.data, /feinkost_feedback_pending \d+/);
+  const h = await call(health, "/api/health");
+  assert.equal(h.status, 200);
+  assert.equal(h.data.checks.feedback, "ok");
+});
+
+test("rate limit: el buzón comparte el limitador (12 mensajes / 10 min por IP)", async () => {
+  let last = null;
+  for (let i = 0; i < 13; i++) {
+    last = await call(feedback, "/api/feedback", {
+      method: "POST", headers: { "x-forwarded-for": "198.51.100.88" },
+      body: { message: "" }, // inválido, no guarda nada pero cuenta para el limitador
+    });
+  }
+  assert.equal(last.status, 429);
+  assert.equal(last.data.error, "rate_limited");
+  assert.ok(Number(last.headers.get("retry-after")) > 0);
 });

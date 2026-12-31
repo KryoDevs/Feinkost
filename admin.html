@@ -6,7 +6,10 @@
 <title>Panel del local | Feinkost</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1d1712">
-<link rel="icon" href="logo.png" type="image/png">
+<meta name="theme-color" content="#fdf3e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16110d" media="(prefers-color-scheme: dark)">
+<link rel="icon" id="favicon" href="logo.png" type="image/png">
+<script src="theme-init.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body class="legal-body legal admin-body">
@@ -17,7 +20,10 @@
       <img src="logo.png" alt="" width="46" height="46">
       <span><b>Feinkost</b><small>Panel del local</small></span>
     </a>
-    <button type="button" class="btn-ghost-sm" id="logout" hidden>Cerrar sesión</button>
+    <div class="legal-tools">
+      <button type="button" class="btn-ghost-sm" id="logout" hidden>Cerrar sesión</button>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a tema oscuro" title="Cambiar a tema oscuro"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5 8.6 8.6 0 1 0 20.5 14.6Z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.1M12 19.3v2.1M4.3 4.3l1.5 1.5M18.2 18.2l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.3 19.7l1.5-1.5M18.2 5.8l1.5-1.5"/></svg></button>
+    </div>
   </div>
 </header>
 
@@ -57,6 +63,15 @@
     </div>
     <p class="admin-err" id="panelErr" role="alert" hidden></p>
     <div id="orders" aria-live="polite"></div>
+
+    <section id="inbox" aria-labelledby="inbox-t">
+      <div class="admin-bar">
+        <h2 id="inbox-t">Buzón de opiniones</h2>
+        <button type="button" class="btn-ghost-sm" id="inboxRefresh">Actualizar</button>
+      </div>
+      <p class="admin-err" id="inboxErr" role="alert" hidden></p>
+      <div id="feedbackList" aria-live="polite"></div>
+    </section>
   </section>
 </main>
 
