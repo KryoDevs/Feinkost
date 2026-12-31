@@ -13,11 +13,13 @@ export async function buildMetrics() {
     generatedAt: new Date().toISOString(),
     counters: {},
     orders: { total: 0, byStatus: {}, revenueCLP: 0, today: 0, todayRevenueCLP: 0 },
+    feedback: { total: 0, pending: 0, byKind: {} },
   };
   if (!supaConfigured()) return out;
-  const [counters, orders] = await Promise.all([
+  const [counters, orders, feedback] = await Promise.all([
     pgGet("metrics_counters?select=name,value"),
     pgGet("orders?select=status,total,created_at"),
+    pgGet("feedback?select=kind,handled").catch(() => []),
   ]);
   for (const c of counters || []) out.counters[c.name] = Number(c.value);
   const startOfDay = new Date();
@@ -30,6 +32,11 @@ export async function buildMetrics() {
       out.orders.today += 1;
       if (o.status !== "cancelled") out.orders.todayRevenueCLP += Number(o.total) || 0;
     }
+  }
+  for (const f of feedback || []) {
+    out.feedback.total += 1;
+    out.feedback.byKind[f.kind] = (out.feedback.byKind[f.kind] || 0) + 1;
+    if (!f.handled) out.feedback.pending += 1;
   }
   return out;
 }
@@ -48,6 +55,12 @@ function toPrometheus(m) {
     "# HELP feinkost_revenue_today_clp Ingresos de hoy en CLP.",
     "# TYPE feinkost_revenue_today_clp gauge",
     `feinkost_revenue_today_clp ${m.orders.todayRevenueCLP}`,
+    "# HELP feinkost_feedback_total Mensajes recibidos en el buzón de opiniones.",
+    "# TYPE feinkost_feedback_total counter",
+    `feinkost_feedback_total ${m.feedback.total}`,
+    "# HELP feinkost_feedback_pending Mensajes del buzón sin atender.",
+    "# TYPE feinkost_feedback_pending gauge",
+    `feinkost_feedback_pending ${m.feedback.pending}`,
   ];
   for (const [status, n] of Object.entries(m.orders.byStatus)) {
     lines.push(`feinkost_orders_by_status{status="${status}"} ${n}`);

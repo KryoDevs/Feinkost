@@ -6,11 +6,14 @@
 <title>Política de privacidad | Feinkost Foodtruck</title>
 <meta name="description" content="Política de privacidad de Feinkost Foodtruck: qué datos trata el sitio, con qué finalidad, por cuánto tiempo y cómo ejercer tus derechos.">
 <meta name="theme-color" content="#1d1712">
+<meta name="theme-color" content="#fdf3e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16110d" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://feinkost.vercel.app/privacidad.html">
-<link rel="icon" href="logo.png" type="image/png">
+<link rel="icon" id="favicon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script src="theme-init.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body class="legal-body legal">
@@ -21,14 +24,17 @@
       <img src="logo.png" alt="Logo de Feinkost Foodtruck" width="46" height="46">
       <span><b>Feinkost</b><small>Foodtruck · Paillaco</small></span>
     </a>
-    <a class="legal-back" href="index.html">← Volver al inicio</a>
+    <div class="legal-tools">
+      <a class="legal-back" href="index.html">← Volver al inicio</a>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a tema oscuro" title="Cambiar a tema oscuro"><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5 8.6 8.6 0 1 0 20.5 14.6Z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.1M12 19.3v2.1M4.3 4.3l1.5 1.5M18.2 18.2l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.3 19.7l1.5-1.5M18.2 5.8l1.5-1.5"/></svg></button>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
   <p class="eyebrow">Legal</p>
   <h1>Política de privacidad</h1>
-  <p class="legal-updated">Última actualización: 30 de diciembre de 2026</p>
+  <p class="legal-updated">Última actualización: 31 de diciembre de 2026</p>
 
   <ul class="legal-toc" aria-label="Contenido">
     <li><a href="#responsable">Responsable</a></li>
@@ -54,6 +60,7 @@
     <li><strong>Pedido por WhatsApp</strong> (lo que tú escribes): tu nombre o apodo si lo indicas, los productos del pedido, notas u observaciones, y el historial de la conversación. No se te pide ningún otro dato para comprar.</li>
     <li><strong>Dentro del sitio</strong>: el carrito, tu nombre y tus notas se guardan <strong>solo en tu propio navegador</strong> (almacenamiento local, <code>localStorage</code>). No se envían a nuestros servidores ni a terceros mientras no pulses «Enviar pedido por WhatsApp».</li>
     <li><strong>Datos técnicos de navegación</strong>: el proveedor de alojamiento (Vercel) registra direcciones IP, tipo de navegador y fecha de acceso en sus registros habituales de funcionamiento y seguridad. Nosotros no los cruzamos con tu persona ni los usamos para perfilarte.</li>
+    <li><strong>Buzón de opiniones</strong>: si usas el formulario «Danos tu opinión», recibimos el tipo de mensaje (sugerencia, felicitación, reclamo u otro), el texto (máximo 600 caracteres) y, solo si decides escribirlo, un dato de contacto (WhatsApp o correo) para responderte. No es obligatorio dejar contacto.</li>
     <li><strong>Redes sociales</strong>: si nos escribes por Instagram, se aplica también la política de privacidad de Instagram/Meta.</li>
   </ul>
   <p>No tratamos datos sensibles (salud, origen étnico, vida sexual, creencias, datos biométricos, etc.) y te pedimos que no los incluyas en tus mensajes.</p>
@@ -63,7 +70,8 @@
     <li>Preparar, confirmar y entregar tu pedido.</li>
     <li>Responder consultas, reclamos o sugerencias.</li>
     <li>Cumplir obligaciones legales, tributarias y de defensa del consumidor (por ejemplo, boleta y respaldo de la venta).</li>
-    <li>Mantener la seguridad y el funcionamiento del sitio.</li>
+    <li>Leer y responder los mensajes del buzón de opiniones, y mejorar la carta o el servicio.</li>
+    <li>Mantener la seguridad y el funcionamiento del sitio (por ejemplo, limitar mensajes repetidos mediante un hash de tu dirección IP que no permite identificarte).</li>
   </ul>
   <p>No usamos tus datos para publicidad, no te creamos perfiles comerciales y no los vendemos ni cedemos a terceros con fines de marketing.</p>
 
@@ -73,14 +81,15 @@
   <h2 id="terceros">5. Terceros que intervienen</h2>
   <ul>
     <li><strong>WhatsApp (Meta Platforms)</strong>: recibe el mensaje de tu pedido cuando pulsas «Enviar pedido por WhatsApp». Al abrirse WhatsApp se aplican su política de privacidad y sus términos.</li>
-    <li><strong>Vercel Inc.</strong>: alojamiento del sitio (servidores fuera de Chile, principalmente en Estados Unidos). Por ello puede haber transferencia internacional de los datos técnicos de navegación descritos en el punto 2.</li>
+    <li><strong>Vercel Inc.</strong>: alojamiento del sitio y ejecución de la API de pedidos y del buzón de opiniones (servidores fuera de Chile, principalmente en Estados Unidos). Por ello puede haber transferencia internacional de los datos descritos en el punto 2.</li>
+    <li><strong>Supabase</strong>: base de datos donde se guardan los pedidos y los mensajes del buzón (alojada fuera de Chile, en Estados Unidos). El navegador no accede a ella directamente: pasa siempre por nuestra API.</li>
     <li><strong>Google Maps y Waze</strong>: solo si pulsas «Cómo llegar» o «Waze»; se abren en una pestaña nueva y se rigen por sus propias políticas.</li>
     <li><strong>Instagram (Meta Platforms)</strong>: si visitas nuestro perfil o nos escribes por ahí.</li>
   </ul>
   <p>No compartimos tus datos con ningún otro tercero, salvo obligación legal o requerimiento de autoridad competente.</p>
 
   <h2 id="conservacion">6. Por cuánto tiempo los conservamos</h2>
-  <p>El historial de WhatsApp y los respaldos de ventas se conservan solo el tiempo necesario para atender el pedido y cumplir obligaciones legales o tributarias (en general, hasta 6 años para respaldos comerciales). El carrito guardado en tu navegador permanece ahí hasta que lo vacíes o borres los datos del sitio en tu navegador.</p>
+  <p>El historial de WhatsApp y los respaldos de ventas se conservan solo el tiempo necesario para atender el pedido y cumplir obligaciones legales o tributarias (en general, hasta 6 años para respaldos comerciales). Los mensajes del buzón de opiniones se conservan mientras nos sirvan para atender tu consulta o mejorar el servicio, y los eliminamos si lo pides. El carrito, tus preferencias y la elección de tema guardados en tu navegador permanecen ahí hasta que los borres.</p>
 
   <h2 id="derechos">7. Tus derechos</h2>
   <p>Puedes ejercer en cualquier momento los derechos de <strong>acceso, rectificación, cancelación (supresión), oposición, portabilidad</strong> y a <strong>oponerte a decisiones automatizadas</strong>, escribiéndonos por WhatsApp o Instagram indicando tu solicitud. Responderemos dentro de los plazos legales. Si no quedas conforme, puedes reclamar ante la <strong>Agencia de Protección de Datos Personales</strong> de Chile (cuando entre en funcionamiento con la Ley 21.719) o ante los tribunales competentes.</p>
@@ -88,7 +97,7 @@
   <h2 id="cookies">8. Cookies y almacenamiento local</h2>
   <p>Este sitio <strong>no usa cookies publicitarias ni de analítica</strong> y no te rastrea. Solo usa almacenamiento local del navegador para:</p>
   <ul>
-    <li>mantener tu carrito (<code>feinkost.cart.v2</code>) y recordar tu nombre y la hora de retiro que elegiste (<code>feinkost.prefs.v1</code>);</li>
+    <li>mantener tu carrito (<code>feinkost.cart.v2</code>), recordar tu nombre y la hora de retiro que elegiste (<code>feinkost.prefs.v1</code>) y guardar si prefieres tema claro u oscuro (<code>feinkost.theme</code>);</li>
     <li>guardar una copia de la página y las fotos para que cargue más rápido o funcione sin conexión (caché del service worker).</li>
   </ul>
   <p>Puedes borrar estos datos desde la configuración de tu navegador («Borrar datos de navegación» o «Datos de sitios»), sin que ello afecte al resto del sitio. No mostramos banners de cookies porque no hay cookies que consentir.</p>

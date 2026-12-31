@@ -3,6 +3,7 @@
  * - createOrder(): POST /api/orders con {items, name, notes, pickupTime, clientToken}
  *   El servidor valida y recalcula precios; responde {id, shortCode, total}.
  * - getOrder(id): GET /api/order?id=  → estado actual (pending/preparing/...).
+ * - sendFeedback(payload): POST /api/feedback → opinión o sugerencia (buzón).
  *
  * Si la API no está (p. ej. abriendo el HTML como archivo o sin red), las
  * funciones devuelven {ok:false, unavailable:true} y app.js sigue con el flujo
@@ -74,6 +75,27 @@ export async function getMenu() {
   const r = await request("/api/menu", { method: "GET" }, 6000);
   if (r.unavailable || !r.ok || !r.data?.ok) return null;
   return r.data;
+}
+
+/**
+ * Envía una opinión o sugerencia (POST /api/feedback).
+ * @param {{kind?:string, message:string, contact?:string, clientToken?:string}} payload
+ *   kind: "suggestion" | "praise" | "complaint" | "other"
+ */
+export async function sendFeedback(payload) {
+  const r = await request("/api/feedback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (r.unavailable) return { ok: false, unavailable: true, message: "No hay conexión. Revisa tu internet e intenta de nuevo." };
+  if (r.ok && r.data && r.data.ok) return { ok: true, ...r.data };
+  return {
+    ok: false,
+    status: r.status,
+    error: r.data?.error || "request_failed",
+    message: r.data?.message || "No pudimos enviar tu opinión. Intenta de nuevo.",
+  };
 }
 
 /** Convierte el carrito en memoria ({clave:cantidad}) al payload de la API. */

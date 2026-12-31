@@ -13,7 +13,12 @@ export const LIMITS = {
   maxNotes: 500,
   tokenRe: /^[A-Za-z0-9_-]{8,64}$/,
   pickupRe: /^([01]\d|2[0-3]):[0-5]\d$/,
+  maxFeedback: 600,
+  maxContact: 80,
 };
+
+/** Tipos de mensaje del buzón de opiniones (deben coincidir con app.js). */
+export const FEEDBACK_KINDS = ["suggestion", "praise", "complaint", "other"];
 
 /** "HH:MM" (24 h) o null si no es una hora válida. "asap" y vacíos → null. */
 export const normalizePickupTime = v => {
@@ -157,6 +162,44 @@ export function validateOrder(body, cats) {
       clientToken: clientToken || null,
       pickupTime: normalizePickupTime(pickupTime),
     },
+  };
+}
+
+/**
+ * Valida un mensaje del buzón de opiniones (/api/feedback).
+ * Body: {kind?, message, contact?, clientToken?}
+ * @returns {{ok:true, feedback:{kind,message,contact,clientToken}} | {ok:false, error, message}}
+ */
+export function validateFeedback(body) {
+  const fail = (error, message) => ({ ok: false, error, message });
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return fail("invalid_body", "El mensaje no tiene un formato válido.");
+  }
+  const { kind = "suggestion", message, contact = "", clientToken = null } = body;
+  if (typeof kind !== "string" || !FEEDBACK_KINDS.includes(kind)) {
+    return fail("invalid_kind", `Tipos válidos: ${FEEDBACK_KINDS.join(", ")}.`);
+  }
+  if (message != null && typeof message !== "string") {
+    return fail("invalid_body", "El mensaje no tiene un formato válido.");
+  }
+  const msg = (message || "").trim();
+  if (!msg) return fail("empty_message", "Escribe tu mensaje antes de enviar.");
+  if (msg.length > LIMITS.maxFeedback) {
+    return fail("message_too_long", `El mensaje no puede superar ${LIMITS.maxFeedback} caracteres.`);
+  }
+  if (contact != null && typeof contact !== "string") {
+    return fail("invalid_contact", "El contacto no tiene un formato válido.");
+  }
+  const c = (contact || "").trim();
+  if (c.length > LIMITS.maxContact) {
+    return fail("contact_too_long", `El contacto no puede superar ${LIMITS.maxContact} caracteres.`);
+  }
+  if (clientToken != null && (typeof clientToken !== "string" || !LIMITS.tokenRe.test(clientToken))) {
+    return fail("invalid_token", "Token inválido.");
+  }
+  return {
+    ok: true,
+    feedback: { kind, message: msg, contact: c || null, clientToken: clientToken || null },
   };
 }
 

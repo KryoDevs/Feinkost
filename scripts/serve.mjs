@@ -145,7 +145,7 @@ createServer(async (req, res) => {
   try {
     const data = await readFile(file);
     const ext = extname(file);
-    const noCache = ext === ".html" || file.endsWith("sw.js") || file.endsWith("webmanifest") || file.endsWith("admin.js");
+    const noCache = ext === ".html" || file.endsWith("sw.js") || file.endsWith("webmanifest") || file.endsWith("admin.js") || file.endsWith("theme-init.js") || file.endsWith("legal.js");
     const cache = noCache ? "no-cache" : "public, max-age=300";
     res.writeHead(200, {
       "Content-Type": MIME[ext] || "application/octet-stream",

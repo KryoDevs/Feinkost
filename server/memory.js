@@ -14,6 +14,7 @@ export const mem = {
   items: [],
   options: [],
   orders: [],
+  feedback: [],
   rate: new Map(),
   counters: new Map(),
 };
@@ -50,6 +51,7 @@ export function memGet(path) {
     case "menu_items": rows = [...mem.items]; break;
     case "menu_options": rows = [...mem.options]; break;
     case "orders": rows = [...mem.orders]; break;
+    case "feedback": rows = [...mem.feedback]; break;
     case "metrics_counters": rows = [...mem.counters.entries()].map(([name, value]) => ({ name, value })); break;
     default: rows = [];
   }
@@ -110,6 +112,34 @@ export function memRpc(fn, body = {}) {
       mem.counters.set(body.p_name, (mem.counters.get(body.p_name) || 0) + 1);
       return null;
     }
+    case "submit_feedback": {
+      const kind = String(body.p_kind || "suggestion");
+      if (!["suggestion", "praise", "complaint", "other"].includes(kind)) {
+        return { ok: false, error: "invalid_kind" };
+      }
+      const message = String(body.p_message || "").trim().slice(0, 600);
+      if (!message) return { ok: false, error: "empty_message" };
+      const token = body.p_client_token || null;
+      if (token) {
+        const prev = mem.feedback.find(f => f.client_token === token);
+        if (prev) return { ok: true, id: prev.id, created_at: prev.created_at, idempotent: true };
+      }
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      mem.feedback.push({
+        id, kind, message,
+        contact: body.p_contact ? String(body.p_contact).trim().slice(0, 80) : null,
+        source: "web", client_token: token, handled: false, created_at: now,
+      });
+      mem.counters.set("feedback_received", (mem.counters.get("feedback_received") || 0) + 1);
+      return { ok: true, id, created_at: now };
+    }
+    case "mark_feedback_handled": {
+      const f = mem.feedback.find(x => x.id === body.p_id);
+      if (!f) return { ok: false, error: "not_found" };
+      f.handled = body.p_handled !== false;
+      return { ok: true, id: f.id, handled: f.handled };
+    }
     default:
       throw new Error(`RPC no soportada en memoria: ${fn}`);
   }
@@ -117,6 +147,6 @@ export function memRpc(fn, body = {}) {
 
 /** Reinicia el estado (tests) */
 export function memReset() {
-  mem.categories = []; mem.items = []; mem.options = []; mem.orders = [];
+  mem.categories = []; mem.items = []; mem.options = []; mem.orders = []; mem.feedback = [];
   mem.rate.clear(); mem.counters.clear();
 }

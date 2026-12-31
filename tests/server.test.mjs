@@ -180,3 +180,45 @@ test("validateOrder acepta pickupTime válido, lo normaliza y rechaza horas inv�
     assert.ok(r.message.length > 5);
   }
 });
+
+/* ===== validateFeedback (buzón de opiniones) ===== */
+test("validateFeedback normaliza, recorta y aplica los límites", async () => {
+  const { validateFeedback, FEEDBACK_KINDS } = await import("../server/validate.js");
+  assert.deepEqual(FEEDBACK_KINDS, ["suggestion", "praise", "complaint", "other"]);
+  assert.equal(LIMITS.maxFeedback, 600);
+  assert.equal(LIMITS.maxContact, 80);
+  const ok = validateFeedback({ kind: "praise", message: "  Excelente atención  ", contact: "  @cliente  " });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.feedback, { kind: "praise", message: "Excelente atención", contact: "@cliente", clientToken: null });
+  // El tipo por defecto es «suggestion» y el contacto vacío queda en null
+  const def = validateFeedback({ message: "Sugerencia" });
+  assert.equal(def.feedback.kind, "suggestion");
+  assert.equal(def.feedback.contact, null);
+  assert.equal(validateFeedback({ message: "hola", contact: "   " }).feedback.contact, null);
+  // Largos exactos: 600 y 80 pasan; uno más no
+  assert.equal(validateFeedback({ message: "x".repeat(600) }).ok, true);
+  assert.equal(validateFeedback({ message: "x".repeat(601) }).error, "message_too_long");
+  assert.equal(validateFeedback({ message: "hola", contact: "y".repeat(80) }).ok, true);
+  assert.equal(validateFeedback({ message: "hola", contact: "y".repeat(81) }).error, "contact_too_long");
+  // Token de idempotencia con la misma regla que los pedidos
+  assert.equal(validateFeedback({ message: "hola", clientToken: "web_1234567890abcdef" }).feedback.clientToken, "web_1234567890abcdef");
+  assert.equal(validateFeedback({ message: "hola", clientToken: "mal token" }).error, "invalid_token");
+});
+
+test("validateFeedback rechaza cuerpos y campos inválidos con códigos estables", async () => {
+  const { validateFeedback } = await import("../server/validate.js");
+  assert.equal(validateFeedback(null).error, "invalid_body");
+  assert.equal(validateFeedback([]).error, "invalid_body");
+  assert.equal(validateFeedback("hola").error, "invalid_body");
+  assert.equal(validateFeedback({}).error, "empty_message");
+  assert.equal(validateFeedback({ message: "   " }).error, "empty_message");
+  assert.equal(validateFeedback({ message: 123 }).error, "invalid_body");
+  assert.equal(validateFeedback({ message: "hola", contact: 42 }).error, "invalid_contact");
+  assert.equal(validateFeedback({ kind: "inventado", message: "hola" }).error, "invalid_kind");
+  assert.equal(validateFeedback({ kind: "SUGGESTION", message: "hola" }).error, "invalid_kind");
+  for (const bad of [{}, { kind: "x", message: "hola" }, { message: "hola", contact: 7 }]) {
+    const r = validateFeedback(bad);
+    assert.equal(r.ok, false);
+    assert.ok(r.message.length > 5, "mensaje legible para el usuario");
+  }
+});

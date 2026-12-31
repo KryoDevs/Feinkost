@@ -7,7 +7,9 @@
  *   (tests) no se toca `document`.
  */
 
-import { createOrder, getOrder, getMenu, newClientToken, cartToItems } from "./api-client.js";
+import { createOrder, getOrder, getMenu, newClientToken, cartToItems, sendFeedback } from "./api-client.js";
+import { setupTheme } from "./theme.js";
+export { THEME_KEY, THEME_META, normalizeTheme, resolvedTheme, nextTheme, applyTheme, setupTheme } from "./theme.js";
 
 /* ===== Configuración centralizada (única fuente de verdad) =====
  * Todos los datos del negocio viven aquí: WhatsApp, ubicación, horarios,
@@ -1382,8 +1384,101 @@ function setupInstallPrompt(){
   window.addEventListener("appinstalled", () => { if (bar) bar.hidden = true; });
 }
 
+/* ===== Feedback (buzón de sugerencias, felicitaciones y reclamos) ===== */
+export const FEEDBACK_KINDS = [
+  { id: "suggestion", label: "Sugerencia" },
+  { id: "praise", label: "Felicitación" },
+  { id: "complaint", label: "Reclamo" },
+  { id: "other", label: "Otro" },
+];
+export const FB_LIMITS = { maxMessage: 600, maxContact: 80, tokenRe: /^[A-Za-z0-9_-]{8,64}$/ };
+
+/** Valida y normaliza el formulario (mismas reglas que el servidor). */
+export function validateFeedback({ kind = "suggestion", message = "", contact = "", clientToken = null } = {}){
+  const k = FEEDBACK_KINDS.some(x => x.id === kind) ? kind : null;
+  if (!k) return { ok: false, error: "invalid_kind", message: "Elige el tipo de mensaje." };
+  if (message != null && typeof message !== "string") return { ok: false, error: "invalid_body", message: "El mensaje no tiene un formato válido." };
+  if (contact != null && typeof contact !== "string") return { ok: false, error: "invalid_contact", message: "El contacto no tiene un formato válido." };
+  const msg = String(message ?? "").trim();
+  const c = String(contact ?? "").trim();
+  if (!msg) return { ok: false, error: "empty_message", message: "Escribe tu mensaje antes de enviar." };
+  if (msg.length > FB_LIMITS.maxMessage) {
+    return { ok: false, error: "message_too_long", message: `El mensaje no puede superar ${FB_LIMITS.maxMessage} caracteres.` };
+  }
+  if (c.length > FB_LIMITS.maxContact) {
+    return { ok: false, error: "contact_too_long", message: `El contacto no puede superar ${FB_LIMITS.maxContact} caracteres.` };
+  }
+  if (clientToken != null && (typeof clientToken !== "string" || !FB_LIMITS.tokenRe.test(clientToken))) {
+    return { ok: false, error: "invalid_token", message: "Token inválido." };
+  }
+  return { ok: true, value: { kind: k, message: msg, contact: c || null, clientToken: clientToken || null } };
+}
+
+let fbToken = null; // token de idempotencia mientras no se envíe con éxito
+
+function setFeedbackStatus(text, state = ""){
+  const el = $("#fbStatus");
+  if (!el) return;
+  setText(el, text || "");
+  if (state) el.dataset.state = state; else delete el.dataset.state;
+}
+
+async function submitFeedback(){
+  const form = $("#feedbackForm");
+  if (!form) return;
+  const picked = form.querySelector('input[name="fbKind"]:checked');
+  const msgEl = $("#fbMsg");
+  const check = validateFeedback({
+    kind: picked ? picked.value : "",
+    message: msgEl ? msgEl.value : "",
+    contact: $("#fbContact")?.value || "",
+  });
+  if (!check.ok){
+    setFeedbackStatus(check.message, "error");
+    if (msgEl) msgEl.focus();
+    return;
+  }
+  if (!fbToken) fbToken = newClientToken();
+  const btn = $("#fbSend");
+  if (btn){ btn.setAttribute("aria-busy", "true"); btn.disabled = true; }
+  setFeedbackStatus("Enviando…");
+  const res = await sendFeedback({ kind: check.value.kind, message: check.value.message, contact: check.value.contact ?? undefined, clientToken: fbToken });
+  if (btn){ btn.removeAttribute("aria-busy"); btn.disabled = false; }
+  if (res.ok){
+    if (msgEl) msgEl.value = "";
+    const contactEl = $("#fbContact");
+    if (contactEl) contactEl.value = "";
+    const count = $("#fbCount");
+    if (count) count.textContent = `0/${FB_LIMITS.maxMessage}`;
+    fbToken = null;
+    setFeedbackStatus("¡Gracias! Recibimos tu mensaje y lo vamos a leer.", "ok");
+    toast("Opinión enviada");
+  } else {
+    setFeedbackStatus(res.message || "No pudimos enviar tu opinión. Intenta de nuevo.", "error");
+  }
+}
+
+function setupFeedback(){
+  const form = $("#feedbackForm");
+  if (!form) return;
+  const msgEl = $("#fbMsg");
+  const contactEl = $("#fbContact");
+  const count = $("#fbCount");
+  const updateCount = () => {
+    if (count && msgEl) count.textContent = `${msgEl.value.length}/${FB_LIMITS.maxMessage}`;
+  };
+  if (msgEl){
+    updateCount();
+    msgEl.addEventListener("input", () => { updateCount(); setFeedbackStatus(""); });
+  }
+  if (contactEl) contactEl.addEventListener("input", () => setFeedbackStatus(""));
+  form.addEventListener("submit", e => { e.preventDefault(); submitFeedback(); });
+}
+
 /* ===== Init ===== */
 function init(){
+  setupTheme();
+  setupFeedback();
   renderSiteInfo();
   setupScrollSpy();
   setInterval(renderOpenStatus, 60000);
