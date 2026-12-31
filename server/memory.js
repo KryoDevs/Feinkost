@@ -1,0 +1,121 @@
+/**
+ * Backend en memoria — SOLO para desarrollo local y tests (no se usa en
+ * producción). Emula la interfaz de server/supabase.js (pgGet / pgRpc) con las
+ * mismas tablas y funciones SQL, para poder recorrer el flujo completo de
+ * pedidos sin conectarse a Supabase.
+ *
+ * Se activa con FEINKOST_MEMORY=1 (scripts/serve.mjs lo hace solo si no hay
+ * SUPABASE_URL configurada).
+ */
+import { CATS } from "../app.js";
+
+export const mem = {
+  categories: [],
+  items: [],
+  options: [],
+  orders: [],
+  rate: new Map(),
+  counters: new Map(),
+};
+
+function seedMenu() {
+  if (mem.categories.length) return;
+  CATS.forEach((c, ci) => {
+    mem.categories.push({ key: c.k, name: c.n, position: ci, updated_at: new Date().toISOString() });
+    c.items.forEach((it, ii) => {
+      mem.items.push({
+        id: it.id, category_key: c.k, name: it.n, description: it.d || "", price: it.p,
+        img: it.img || null, featured: !!it.featured, available: it.available !== false, position: ii,
+        updated_at: new Date().toISOString(),
+      });
+      (it.variants || []).forEach((v, vi) =>
+        mem.options.push({ id: v.id, item_id: it.id, kind: "variant", name: v.n, price: v.p || 0, position: vi }));
+      (it.extras || []).forEach((e, ei) =>
+        mem.options.push({ id: e.id, item_id: it.id, kind: "extra", name: e.n, price: e.p || 0, position: ei }));
+    });
+  });
+}
+
+const parseEq = v => v.replace(/^eq\./, "");
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Emula GET /rest/v1/<tabla>?select=&filtros&order=&limit= */
+export function memGet(path) {
+  seedMenu();
+  const [table, qs = ""] = path.split("?");
+  const params = new URLSearchParams(qs);
+  let rows;
+  switch (table) {
+    case "menu_categories": rows = [...mem.categories]; break;
+    case "menu_items": rows = [...mem.items]; break;
+    case "menu_options": rows = [...mem.options]; break;
+    case "orders": rows = [...mem.orders]; break;
+    case "metrics_counters": rows = [...mem.counters.entries()].map(([name, value]) => ({ name, value })); break;
+    default: rows = [];
+  }
+  for (const [k, v] of params.entries()) {
+    if (["select", "order", "limit"].includes(k)) continue;
+    if (v.startsWith("eq.")) rows = rows.filter(r => String(r[k]) === parseEq(v));
+  }
+  const order = params.get("order");
+  if (order) {
+    const [col, dir] = order.split(".");
+    rows.sort((a, b) => cmp(a[col], b[col]) * (dir === "desc" ? -1 : 1));
+  }
+  const limit = Number(params.get("limit"));
+  if (Number.isFinite(limit) && limit > 0) rows = rows.slice(0, limit);
+  // "select" se ignora: devolver columnas de más no molesta a los handlers
+  return JSON.parse(JSON.stringify(rows));
+}
+
+const shortCode = id => id.slice(0, 6).toUpperCase();
+
+/** Emula las funciones SQL (create_order, update_order_status, bump_*). */
+export function memRpc(fn, body = {}) {
+  switch (fn) {
+    case "bump_rate_limit": {
+      const key = `${body.p_bucket}|${body.p_window}`;
+      const n = (mem.rate.get(key) || 0) + 1;
+      mem.rate.set(key, n);
+      return n;
+    }
+    case "create_order": {
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const order = {
+        id, short_code: shortCode(id), status: "pending",
+        name: body.p_name ? String(body.p_name).trim() : null,
+        notes: body.p_notes ? String(body.p_notes).trim() : null,
+        items: typeof body.p_items === "string" ? JSON.parse(body.p_items) : (body.p_items || []),
+        total: body.p_total, currency: "CLP",
+        pickup_note: body.p_pickup_note || null,
+        payment_method: body.p_payment_method || null,
+        client_token: body.p_client_token || null,
+        source: "web", created_at: now, updated_at: now,
+      };
+      mem.orders.push(order);
+      mem.counters.set("orders_created", (mem.counters.get("orders_created") || 0) + 1);
+      return { id, created_at: now, short_code: order.short_code, total: order.total };
+    }
+    case "update_order_status": {
+      const o = mem.orders.find(x => x.id === body.p_id);
+      if (!o) return { ok: false, error: "not_found" };
+      o.status = body.p_status;
+      o.updated_at = new Date().toISOString();
+      mem.counters.set("status_" + body.p_status, (mem.counters.get("status_" + body.p_status) || 0) + 1);
+      return { ok: true, id: o.id, status: o.status, updated_at: o.updated_at };
+    }
+    case "bump_metric": {
+      mem.counters.set(body.p_name, (mem.counters.get(body.p_name) || 0) + 1);
+      return null;
+    }
+    default:
+      throw new Error(`RPC no soportada en memoria: ${fn}`);
+  }
+}
+
+/** Reinicia el estado (tests) */
+export function memReset() {
+  mem.categories = []; mem.items = []; mem.options = []; mem.orders = [];
+  mem.rate.clear(); mem.counters.clear();
+}

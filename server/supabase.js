@@ -1,0 +1,93 @@
+/**
+ * Cliente mínimo de la API REST de Supabase (PostgREST) usando fetch nativo.
+ * Sin dependencias: funciona igual en Vercel Functions (Node 20+) y en Node local.
+ *
+ * Variables de entorno:
+ *   SUPABASE_URL              https://<ref>.supabase.co
+ *   SUPABASE_SERVICE_ROLE_KEY service_role key (solo servidor; nunca en el navegador)
+ */
+
+const env = () => ({
+  url: (process.env.SUPABASE_URL || "").replace(/\/+$/, ""),
+  key: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
+});
+
+/** Modo memoria (solo dev/tests): FEINKOST_MEMORY=1 emula Supabase localmente. */
+export const memoryMode = () => process.env.FEINKOST_MEMORY === "1";
+
+export const supaConfigured = () => {
+  if (memoryMode()) return true;
+  const { url, key } = env();
+  return Boolean(url && key);
+};
+
+async function memory() {
+  return import("./memory.js");
+}
+
+/** GET /rest/v1/<path> con filtros tipo PostgREST. Devuelve JSON o lanza Error. */
+export async function pgGet(path, { headers = {}, timeoutMs = 8000 } = {}) {
+  if (memoryMode()) {
+    const { memGet } = await memory();
+    return memGet(path);
+  }
+  const { url, key } = env();
+  if (!url || !key) throw new Error("Supabase no configurado");
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${url}/rest/v1/${path}`, {
+      method: "GET",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: "application/json",
+        ...headers,
+      },
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`PostgREST ${res.status}: ${text.slice(0, 300)}`);
+    return text ? JSON.parse(text) : null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * POST /rest/v1/rpc/<fn> (función SQL). Los errores de negocio se devuelven
+ * como {ok:false, error, message} desde la propia función (no como excepción).
+ */
+export async function pgRpc(fn, body, { timeoutMs = 8000 } = {}) {
+  if (memoryMode()) {
+    const { memRpc } = await memory();
+    return memRpc(fn, body);
+  }
+  const { url, key } = env();
+  if (!url || !key) throw new Error("Supabase no configurado");
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body ?? {}),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`RPC ${fn} ${res.status}: ${text.slice(0, 300)}`);
+    return text ? JSON.parse(text) : null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Espera activa por otra función de Edge (realtime de un pedido). */
+export function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}

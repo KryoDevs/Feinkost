@@ -8,7 +8,9 @@
   "scripts": {
     "test": "node --test",
     "serve": "node scripts/serve.mjs",
-    "check": "node scripts/check-assets.mjs"
+    "check": "node scripts/check-assets.mjs",
+    "sync:menu": "node scripts/sync-menu.mjs",
+    "smoke:api": "node scripts/smoke-api.mjs"
   },
   "engines": {
     "node": ">=20"

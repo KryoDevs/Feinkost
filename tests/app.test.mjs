@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CATS, ALL, esc, fmt, findItem, computeTotals, applyDelta, buildOrderMessage,
+  CATS, ALL, esc, fmt, findItem, computeTotals, applyDelta, MAX_QTY, buildOrderMessage,
 } from "../app.js";
 
 test("CATS define categorías válidas con ítems con nombre y precio", () => {
@@ -222,6 +222,8 @@ test("canOrder valida variante obligatoria, agotados e inexistentes", () => {
   assert.equal(canOrder("sb1|pollo-mechado|-"), true);
   assert.equal(canOrder("sb1"), false, "sushi burger exige variante");
   assert.equal(canOrder("sb1|variante-falsa|-"), false);
+  assert.equal(canOrder("r1|pollo-mechado|-"), false, "variante indicada en ítem sin variantes");
+  assert.equal(canOrder("r1|-|palta"), true, "extra desconocido se ignora");
   assert.equal(canOrder("fantasma"), false);
   const fakeCat = [{k:"x", n:"X", items:[{id:"ag", n:"Agotado", p:1000, available:false}]}];
   assert.equal(isAvailable(fakeCat[0].items[0]), false);
@@ -350,13 +352,14 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
 test("index.html: metadatos sociales completos y og-image 1200x630", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /property="og:image" content="og-image\.png"/);
+  // URLs absolutas también en el HTML estático (los rastreadores no ejecutan JS)
+  assert.match(html, /property="og:image" content="https:\/\/feinkost\.vercel\.app\/og-image\.png"/);
+  assert.match(html, /name="twitter:image" content="https:\/\/feinkost\.vercel\.app\/og-image\.png"/);
   assert.match(html, /property="og:image:width" content="1200"/);
   assert.match(html, /property="og:image:height" content="630"/);
   assert.match(html, /property="og:url" content="https:\/\/feinkost\.vercel\.app\/"/);
   assert.match(html, /property="og:locale" content="es_CL"/);
   assert.match(html, /property="og:site_name"/);
-  assert.match(html, /name="twitter:image" content="og-image\.png"/);
   assert.match(html, /name="twitter:image:alt"/);
   // PWA
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
@@ -397,7 +400,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v2"/);
+  assert.match(sw, /const VERSION = "v3"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -626,4 +629,33 @@ test("styles.css: nuevas piezas de la Fase 7", async () => {
   assert.match(css, /\.legal \.legal-toc\{display:flex/, "TOC en fila de pills");
   assert.match(css, /\.drawer h2:focus/, "foco programático sin anillo");
   assert.doesNotMatch(css, /\.toast\{position:fixed/, "el toast viejo quedó eliminado");
+});
+
+test("accesibilidad: región viva del menú dedicada y aria-label coherente con el texto visible", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  // La lista completa del menú ya no es aria-live (evita leer 23 tarjetas)
+  assert.match(html, /<div id="menuList"><\/div>/);
+  assert.match(html, /<p class="sr" id="menuStatus" role="status"><\/p>/);
+  // El nombre accesible del botón del carrito contiene su texto visible (WCAG 2.5.3)
+  assert.match(html, /id="openCart"[^>]*aria-label="Mi pedido: 0 productos"[^>]*>Mi pedido/);
+  // Aviso con margen cuando está visible la barra de instalación
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /body:has\(\.install-bar:not\(\[hidden\]\)\) \.toast-wrap\{bottom:calc\(184px/);
+});
+
+test("applyDelta: tope MAX_QTY y sin negativos", () => {
+  assert.equal(MAX_QTY, 99);
+  assert.deepEqual(applyDelta({ hr4: 99 }, "hr4", 1), { hr4: 99 }, "no supera 99");
+  assert.deepEqual(applyDelta({}, "hr4", 500), { hr4: 99 }, "suma grande se corta en 99");
+  assert.deepEqual(applyDelta({ hr4: 2 }, "hr4", -9), {}, "resta grande borra la línea");
+});
+
+test("buildOrderMessage usa SITE.greeting y el saludo por defecto es Hola Feinkost", () => {
+  assert.equal(SITE.greeting, "Hola Feinkost");
+  assert.match(buildOrderMessage({ r1: 1 }), /^Hola Feinkost! Quiero hacer este pedido/);
+  const custom = buildOrderMessage({ r1: 1 }, "", "", { ...SITE, greeting: "Buenas" });
+  assert.match(custom, /^Buenas! Quiero hacer este pedido/);
+  const noGreet = buildOrderMessage({ r1: 1 }, "", "", { ...SITE, greeting: "" });
+  assert.match(noGreet, /^Hola! Quiero hacer este pedido/);
 });

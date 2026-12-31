@@ -6,7 +6,7 @@
  * - El carrito vive en localStorage, no aquí.
  * Subir VERSION cuando cambie la lista de assets precacheados.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const CACHE = `feinkost-${VERSION}`;
 
 const PRECACHE = [
@@ -14,6 +14,7 @@ const PRECACHE = [
   "/index.html",
   "/styles.css",
   "/app.js",
+  "/api-client.js",
   "/manifest.webmanifest",
   "/logo.png",
   "/og-image.png",
@@ -69,6 +70,8 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   // No interceptar otros orígenes (WhatsApp, Maps, Waze, Instagram…)
   if (url.origin !== self.location.origin) return;
+  // La API de pedidos siempre va a la red: nunca se sirve desde caché.
+  if (url.pathname.startsWith("/api/")) return;
 
   if (req.mode === "navigate" || req.destination === "document") {
     // HTML: red primero, caché si falla. Se guarda bajo su ruta real para que

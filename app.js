@@ -7,6 +7,8 @@
  *   (tests) no se toca `document`.
  */
 
+import { createOrder, getOrder, getMenu, newClientToken, cartToItems } from "./api-client.js";
+
 /* ===== Configuración centralizada (única fuente de verdad) =====
  * Todos los datos del negocio viven aquí: WhatsApp, ubicación, horarios,
  * redes y textos. index.html no repite ninguno: usa marcadores
@@ -31,6 +33,7 @@ export const SITE = {
   instagram: "https://www.instagram.com/feinkost_foodtruck",
   instagramHandle: "@feinkost_foodtruck",
   siteUrl: "https://feinkost.vercel.app",
+  greeting: "Hola Feinkost", // saludo inicial del mensaje de WhatsApp
   cuisine: "Comida asiática",
   priceRange: "$$",
   description: "Comida asiática en Paillaco: handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante. Pedidos por WhatsApp.",
@@ -315,6 +318,24 @@ export const CATS = [
 ];
 export const ALL = CATS.flatMap(c => c.items.map(i => ({...i, cat:c.n, catKey:c.k})));
 
+/* Catálogo remoto (BD vía /api/menu). Si es null, todo funciona con CATS. */
+let remoteCats = null;
+let remoteAll = null;
+/** Catálogo vigente en el navegador (BD si llegó de la API). */
+export const activeCats = () => remoteCats || CATS;
+/** ALL vigente (ítems con su categoría). */
+export const activeAll = () => remoteAll || ALL;
+/** Cambia el catálogo activo (lo llama init() cuando /api/menu responde). */
+export function setActiveCats(cats){
+  if (Array.isArray(cats) && cats.length){
+    remoteCats = cats;
+    remoteAll = cats.flatMap(c => c.items.map(i => ({...i, cat:c.n, catKey:c.k})));
+  } else {
+    remoteCats = null;
+    remoteAll = null;
+  }
+}
+
 /* ===== Funciones puras (testeables, sin DOM) ===== */
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
@@ -322,12 +343,12 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => ({
 
 export const fmt = n => "$" + Number(n).toLocaleString("es-CL");
 
-export const findItem = id => ALL.find(x => x.id === id) || null;
+export const findItem = id => activeAll().find(x => x.id === id) || null;
 
 /** Quita tildes y pasa a minúsculas para buscar. */
 export const normalize = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export const categoryOf = key => CATS.find(c => c.k === key) || null;
+export const categoryOf = key => activeCats().find(c => c.k === key) || null;
 export const isFeatured = item => item.featured === true;
 export const isAvailable = item => item.available !== false;
 
@@ -412,13 +433,16 @@ export function resolveLine(key){
  * - ítem inexistente → no
  * - ítem agotado → no
  * - ítem con variantes y sin variante válida → no
+ * - variante indicada que el ítem no tiene → no
  * - extra desconocido → se ignora (no invalida)
  */
 export function canOrder(key){
   const {id, variant} = parseCartKey(key);
   const item = findItem(id);
   if (!item || !isAvailable(item)) return false;
-  if (item.variants && item.variants.length && !findVariant(item, variant)) return false;
+  const hasVariants = !!(item.variants && item.variants.length);
+  if (hasVariants && !findVariant(item, variant)) return false;
+  if (!hasVariants && variant) return false;
   return true;
 }
 
@@ -433,17 +457,20 @@ export function computeTotals(cart){
   return {n, t};
 }
 
+/** Máximo de unidades por línea (evita cantidades absurdas por clics repetidos). */
+export const MAX_QTY = 99;
+
 /** Devuelve un nuevo carrito con `d` unidades aplicadas; lo borra al llegar a 0. */
 export function applyDelta(cart, key, d){
   const next = {...cart};
   const q = (next[key] || 0) + d;
   if (q <= 0) delete next[key];
-  else next[key] = q;
+  else next[key] = Math.min(q, MAX_QTY);
   return next;
 }
 
 export function buildOrderMessage(cart, name, notes, site = SITE){
-  let msg = "Hola Feinkost! Quiero hacer este pedido:\n";
+  let msg = `${site && site.greeting ? site.greeting : "Hola"}! Quiero hacer este pedido:\n`;
   for (const key in cart){
     const line = resolveLine(key);
     if (!line) continue;
@@ -502,6 +529,9 @@ let lastFocus = null; // para restaurar el foco al cerrar el drawer
 
 const $ = s => document.querySelector(s);
 
+/** Escribe solo si el texto cambia (evita re-anuncios y repintados inútiles). */
+const setText = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
+
 /** Migra v1 (id → cantidad) a v2 (clave de línea → cantidad). */
 export function migrateCart(rawV1 = {}){
   const out = {};
@@ -523,9 +553,16 @@ function loadCart(){
     const clean = {};
     for (const key in rawV2){
       const qty = Number(rawV2[key]);
-      if (Number.isFinite(qty) && qty > 0 && canOrder(key)) clean[key] = Math.min(Math.floor(qty), 99);
+      if (Number.isFinite(qty) && qty > 0 && canOrder(key)) clean[key] = Math.min(Math.floor(qty), MAX_QTY);
     }
-    if (Object.keys(clean).length) return clean;
+    if (Object.keys(clean).length){
+      // Si había datos inválidos (claves viejas, decimales, negativos), se
+      // reescribe el almacenamiento ya limpio.
+      try {
+        if (JSON.stringify(clean) !== JSON.stringify(rawV2)) localStorage.setItem(STORE_KEY, JSON.stringify(clean));
+      } catch {}
+      return clean;
+    }
     // Sin datos v2: intentar migrar v1
     const rawV1 = JSON.parse(localStorage.getItem(STORE_V1) || "{}");
     const migrated = migrateCart(rawV1);
@@ -547,7 +584,7 @@ function saveCart(){
 
 /* ===== Pestañas + búsqueda ===== */
 function renderTabs(){
-  const tabs = [["todas","Todo"], ["destacados","★ Destacados"], ...CATS.map(c => [c.k, c.n])];
+  const tabs = [["todas","Todo"], ["destacados","★ Destacados"], ...activeCats().map(c => [c.k, c.n])];
   $("#tabs").innerHTML = tabs.map(([k,l]) =>
     `<button type="button" role="tab" class="tab" aria-selected="${k===active}" aria-controls="menuList" data-tab="${k}">${esc(l)}</button>`
   ).join("");
@@ -611,11 +648,23 @@ function countForItem(id){
   return n;
 }
 
-function renderMenu(){
+function renderMenu(announce = false){
   const isFeaturedTab = active === "destacados";
-  const groups = filterMenu(CATS, {cat: active, query, featuredOnly: isFeaturedTab});
+  const groups = filterMenu(activeCats(), {cat: active, query, featuredOnly: isFeaturedTab});
   const total = countResults(groups);
   const list = $("#menuList");
+
+  // Región viva dedicada: solo anuncia cuando el cambio lo pidió el usuario
+  // (buscar, cambiar de pestaña, limpiar), no al colapsar o repintar.
+  if (announce){
+    const st = $("#menuStatus");
+    if (st){
+      const catName = active === "todas" ? "el menú" : (isFeaturedTab ? "destacados" : (categoryOf(active) || {n: "el menú"}).n);
+      setText(st, query
+        ? `${total} ${total === 1 ? "resultado" : "resultados"} para ${query}`
+        : `${total} ${total === 1 ? "plato" : "platos"} en ${catName}`);
+    }
+  }
 
   if (!groups.length){
     list.innerHTML = `<div class="menu-empty">
@@ -694,7 +743,11 @@ function closeConfig(){
   if (!$("#drawer").classList.contains("open")) document.body.style.overflow = "";
   cfg.removeEventListener("keydown", onConfigKeydown);
   configState = null;
-  const back = (lastFocus && lastFocus.isConnected) ? lastFocus : configFallback;
+  // Si el navegador no enfocó el botón al hacer clic (Safari), `lastFocus`
+  // sería <body>: en ese caso volvemos al disparador que pasó el click.
+  const back = (lastFocus && lastFocus.isConnected && lastFocus !== document.body)
+    ? lastFocus
+    : configFallback;
   lastFocus = null;
   configFallback = null;
   if (back && typeof back.focus === "function") back.focus();
@@ -775,10 +828,12 @@ function renderConfig(){
       delete next[configState.editKey];
       if (qty > 0) next[key] = (next[key] || 0) + qty;
       cart = next;
+      onCartMutated();
       saveCart();
       toast(`${lineLabel(key)} actualizado`);
     } else {
       cart = applyDelta(cart, key, 1);
+      onCartMutated();
       saveCart();
       toast(`${lineLabel(key)} agregado`);
     }
@@ -804,15 +859,114 @@ function refreshConfigPrice(){
   if (m && el) el.textContent = fmt(unitPrice(m, configState.variant, [...configState.extras]));
 }
 
+/* ===== API de pedidos (con fallback a WhatsApp directo) ===== */
+let lastOrder = null; // {id, shortCode, total, createdAt}
+let pendingToken = null; // clientToken estable mientras el carrito no cambie (idempotencia)
+let apiAvailable = null; // null = sin probar; true/false tras el primer intento
+
+/** El carrito cambió: el pedido ya registrado deja de corresponder a lo que
+ *  se ve, así que se oculta el seguimiento (se volverá a registrar al enviar). */
+function onCartMutated(){
+  pendingToken = null; // carrito nuevo → nuevo token de idempotencia
+  if (!lastOrder) return;
+  lastOrder = null;
+  renderOrderStatus();
+}
+
+/** Pinta el bloque de estado del pedido dentro del drawer. */
+function renderOrderStatus(){
+  const box = $("#orderStatus");
+  if (!box) return;
+  if (!lastOrder){
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="os-head"><b class="os-code">#${esc(lastOrder.shortCode || "")}</b>
+      <span class="os-badge" data-os="pending">Recibido</span></div>
+    <p class="os-msg" data-os-msg>Guardamos tu pedido. Confirmaremos por WhatsApp.</p>
+    <p class="os-meta">Total <b>${fmt(lastOrder.total)}</b> · Pedido en el local</p>`;
+}
+
+/** Pinta el estado actual de un pedido (usado por la consulta de seguimiento). */
+function paintOrderState(data){
+  const box = $("#orderStatus");
+  if (!box || !data) return;
+  const badge = box.querySelector(".os-badge");
+  if (badge){
+    badge.dataset.os = data.status;
+    badge.textContent = ORDER_STATUS_LABEL[data.status] || data.status;
+  }
+  const msg = box.querySelector("[data-os-msg]");
+  if (msg) msg.textContent = ORDER_STATUS_MSG[data.status] || "";
+}
+
+const ORDER_STATUS_LABEL = {
+  pending: "Recibido", confirmed: "Confirmado", preparing: "En preparación",
+  ready: "Listo para retirar", delivered: "Entregado", cancelled: "Cancelado",
+};
+const ORDER_STATUS_MSG = {
+  pending: "Guardamos tu pedido. Confirmaremos por WhatsApp.",
+  confirmed: "Pedido confirmado por el local. Lo estamos preparando en breve.",
+  preparing: "Tu pedido está en preparación.",
+  ready: "¡Tu pedido está listo para retirar!",
+  delivered: "Pedido entregado. ¡Que lo disfrutes!",
+  cancelled: "El local canceló este pedido. Escríbenos por WhatsApp si tienes dudas.",
+};
+
+/** Consulta el estado en el servidor y reintenta cada 20 s mientras el drawer está abierto. */
+async function refreshOrderStatus(){
+  if (!lastOrder || !lastOrder.id) return;
+  const res = await getOrder(lastOrder.id);
+  if (res.ok){
+    apiAvailable = true;
+    paintOrderState(res);
+  }
+}
+
+/** Antes de enviar por WhatsApp: registra el pedido en el servidor (API).
+ *  Devuelve el pedido creado o null si la API no está disponible. */
+async function registerOrder(name, notes){
+  if (apiAvailable === false) return null;
+  const items = cartToItems(cart);
+  if (!items.length) return null;
+  if (!pendingToken) pendingToken = newClientToken();
+  const clientToken = lastOrder?.clientToken || pendingToken;
+  const res = await createOrder({
+    items,
+    name: name || undefined,
+    notes: notes || undefined,
+    clientToken,
+  });
+  if (res.ok){
+    apiAvailable = true;
+    lastOrder = {
+      id: res.id, shortCode: res.shortCode, total: res.total,
+      createdAt: res.createdAt, clientToken,
+    };
+    return lastOrder;
+  }
+  if (res.unavailable){
+    apiAvailable = false; // sin API: seguimos solo con WhatsApp
+    return null;
+  }
+  // Error de validación o servidor: informamos y no abrimos WhatsApp
+  throw Object.assign(new Error(res.message || "order_failed"), { code: res.error, status: res.status });
+}
+
 /* ===== Carrito (drawer) ===== */
 function renderCart(){
   const {n, t} = computeTotals(cart);
   $("#count").textContent = n;
-  $("#openCart").setAttribute("aria-label", `Ver tu pedido, ${n} ${n === 1 ? "producto" : "productos"}`);
+  $("#openCart").setAttribute("aria-label", `Mi pedido: ${n} ${n === 1 ? "producto" : "productos"}`);
   $("#total").textContent = fmt(t);
   $("#barTotal").textContent = `${n} ${n === 1 ? "producto" : "productos"} · ${fmt(t)}`;
   $("#sticky").classList.toggle("show", n > 0);
   $("#send").disabled = n === 0;
+  const clearBtn = $("#clearCart");
+  if (clearBtn) clearBtn.disabled = n === 0;
 
   const keys = Object.keys(cart);
   $("#lines").innerHTML = keys.length ? keys.map(key => {
@@ -873,6 +1027,7 @@ function change(key, d){
   const line = resolveLine(key);
   if (!line || !line.available) return;
   cart = applyDelta(cart, key, d);
+  onCartMutated();
   saveCart();
   if (d > 0 && cart[key] === 1) toast(`${line.label} agregado`);
   updateCard(line.id);   // update localizado, sin re-render del menú completo
@@ -883,6 +1038,8 @@ function clearCart(){
   if (!Object.keys(cart).length) return;
   const prev = { ...cart };
   cart = {};
+  lastOrder = null;
+  renderOrderStatus();
   saveCart();
   renderMenu();
   renderCart();
@@ -899,6 +1056,7 @@ function clearCart(){
 }
 
 /* ===== Drawer del carrito: focus trap + restauración de foco ===== */
+let statusTimer = null;
 function openCart(){
   lastFocus = document.activeElement;
   $("#drawer").classList.add("open");
@@ -907,6 +1065,10 @@ function openCart(){
   $("#scrim").classList.add("show");
   document.body.style.overflow = "hidden";
   $("#drawer").addEventListener("keydown", onDrawerKeydown);
+  clearInterval(statusTimer);
+  statusTimer = setInterval(() => {
+    if ($("#drawer").classList.contains("open")) refreshOrderStatus();
+  }, 20000);
   const title = $("#dtitle");
   if (title){
     title.setAttribute("tabindex", "-1");
@@ -942,20 +1104,50 @@ function closeCart(){
   lastFocus = null;
 }
 
-/* ===== Envío por WhatsApp: anchor real en vez de window.open ===== */
-function sendOrder(){
+/* ===== Envío del pedido: registra en la API y abre WhatsApp ===== */
+async function sendOrder(){
   const {n} = computeTotals(cart);
   if (!n){ toast("Agrega productos a tu pedido primero"); return; }
-  const msg = buildOrderMessage(cart, $("#nm").value.trim(), $("#nt").value.trim());
+  const name = $("#nm").value.trim();
+  const notes = $("#nt").value.trim();
+  const msg = buildOrderMessage(cart, name, notes);
   if (msg.length > MSG_MAX){ toast("Tu pedido es muy largo para WhatsApp; quita algunos ítems"); return; }
+
+  const btn = $("#send");
+  btn.setAttribute("aria-busy", "true");
+  btn.disabled = true;
+  let order = null;
+  try {
+    order = await registerOrder(name, notes);
+  } catch (e) {
+    btn.removeAttribute("aria-busy");
+    btn.disabled = false;
+    toast(e.message || "No pudimos registrar tu pedido");
+    return;
+  }
+  btn.removeAttribute("aria-busy");
+  btn.disabled = false;
+
+  // Si la API registró el pedido, el mensaje de WhatsApp lleva el código
+  let finalMsg = msg;
+  if (order){
+    finalMsg = `${msg}\nCódigo de pedido: #${order.shortCode}`;
+    renderOrderStatus();
+  }
   const a = document.createElement("a");
-  a.href = waUrlWithText(msg);
+  a.href = waUrlWithText(finalMsg);
   a.target = "_blank";
   a.rel = "noopener noreferrer";
   document.body.appendChild(a);
   a.click();
   a.remove();
-  toast("Se abrió WhatsApp con tu pedido");
+  // Mejor esfuerzo: deja el pedido en el portapapeles por si WhatsApp no
+  // alcanza a rellenar el mensaje y hay que pegarlo a mano.
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(finalMsg).catch(() => {});
+  }
+  toast(order ? `Pedido #${order.shortCode} registrado` : "Se abrió WhatsApp con tu pedido");
+  if (order) setTimeout(refreshOrderStatus, 3000);
 }
 
 /* ===== Datos del negocio: rellena el HTML desde SITE ===== */
@@ -999,8 +1191,6 @@ function renderSiteInfo(){
 }
 
 /* ===== Estado abierto/cerrado en vivo ===== */
-const setText = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
-
 function renderOpenStatus(){
   const st = openStatus();
   const label = statusLabel(st);
@@ -1055,6 +1245,17 @@ function setupInstallPrompt(){
 function init(){
   renderSiteInfo();
   setInterval(renderOpenStatus, 60000);
+
+  // Catálogo desde la API (BD). Si falla o tarda, se queda CATS local.
+  getMenu().then(res => {
+    if (res && Array.isArray(res.menu) && res.menu.length){
+      setActiveCats(res.menu);
+      apiAvailable = true;
+      renderTabs();
+      renderMenu();
+      renderCart();
+    }
+  });
   window.addEventListener("focus", renderOpenStatus);
   renderTabs();
   renderMenu();
@@ -1070,7 +1271,7 @@ function init(){
     if (t){
       active = t.dataset.tab;
       renderTabs();
-      renderMenu();
+      renderMenu(true);
       const first = document.querySelector("#tabs [role=tab][aria-selected=true]");
       if (first) first.focus();
       return;
@@ -1088,9 +1289,11 @@ function init(){
     // Limpiar búsqueda desde el estado vacío
     if (e.target.closest("[data-clear]")){
       query = "";
+      active = "todas";
       const box = $("#search");
       if (box) box.value = "";
-      renderMenu();
+      renderTabs();
+      renderMenu(true);
       if (box) box.focus();
       return;
     }
@@ -1105,13 +1308,13 @@ function init(){
     if (add){
       const id = add.dataset.add;
       const m = findItem(id);
-      if (m && ((m.variants && m.variants.length) || (m.extras && m.extras.length))) openConfig(id);
+      if (m && ((m.variants && m.variants.length) || (m.extras && m.extras.length))) openConfig(id, null, null, { fallback: add });
       else change(cartKey(id, null, []), 1);
       return;
     }
     // Abrir configurador desde la tarjeta
     const cfg = e.target.closest("button[data-config]");
-    if (cfg){ openConfig(cfg.dataset.config); return; }
+    if (cfg){ openConfig(cfg.dataset.config, null, null, { fallback: cfg }); return; }
     // Editar opciones de una línea del carrito (reabre el configurador)
     const edit = e.target.closest("button[data-edit]");
     if (edit){
@@ -1132,7 +1335,7 @@ function init(){
     let tmr;
     search.addEventListener("input", () => {
       clearTimeout(tmr);
-      tmr = setTimeout(() => { query = search.value; renderMenu(); }, 120);
+      tmr = setTimeout(() => { query = search.value; renderMenu(true); }, 120);
     });
   }
 
@@ -1151,7 +1354,7 @@ function init(){
     tabs[next].focus();
     active = tabs[next].dataset.tab;
     renderTabs();
-    renderMenu();
+    renderMenu(true);
     document.querySelector("#tabs [role=tab][aria-selected=true]")?.focus();
   });
 

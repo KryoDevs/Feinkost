@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel del local | Feinkost</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0a09">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="legal-body legal admin-body">
+
+<header class="top legal-top">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Feinkost Foodtruck, ir al inicio">
+      <img src="logo.png" alt="" width="46" height="46">
+      <span><b>Feinkost</b><small>Panel del local</small></span>
+    </a>
+    <button type="button" class="btn-ghost-sm" id="logout" hidden>Cerrar sesión</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="eyebrow">Operación</p>
+  <h1>Panel del local</h1>
+  <p class="legal-updated">Pedidos recibidos, estados y métricas. Solo para el equipo de Feinkost.</p>
+
+  <div class="legal-box admin-login" id="loginBox">
+    <h2>Entrar</h2>
+    <p>Usa el correo y la contraseña del local.</p>
+    <form id="loginForm" autocomplete="on">
+      <label for="email">Correo</label>
+      <input id="email" name="email" type="email" autocomplete="username" required>
+      <label for="pass">Contraseña</label>
+      <input id="pass" name="pass" type="password" autocomplete="current-password" required>
+      <button type="submit" class="add cfg-add" id="loginBtn">Entrar al panel</button>
+    </form>
+    <p class="admin-err" id="loginErr" role="alert" hidden></p>
+  </div>
+
+  <section id="panel" hidden>
+    <div class="admin-cards" id="metricCards"></div>
+
+    <div class="admin-bar">
+      <h2>Pedidos</h2>
+      <div class="admin-filters" role="group" aria-label="Filtrar por estado">
+        <button type="button" class="tab" data-filter="">Todos</button>
+        <button type="button" class="tab" data-filter="pending">Recibidos</button>
+        <button type="button" class="tab" data-filter="confirmed">Confirmados</button>
+        <button type="button" class="tab" data-filter="preparing">En preparación</button>
+        <button type="button" class="tab" data-filter="ready">Listos</button>
+        <button type="button" class="tab" data-filter="delivered">Entregados</button>
+        <button type="button" class="tab" data-filter="cancelled">Cancelados</button>
+      </div>
+      <button type="button" class="btn-ghost-sm" id="refresh">Actualizar</button>
+    </div>
+    <p class="admin-err" id="panelErr" role="alert" hidden></p>
+    <div id="orders" aria-live="polite"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-id">
+      <span><strong>Feinkost Foodtruck</strong> · Panel interno</span>
+      <span>© <span data-year>2026</span></span>
+    </div>
+    <nav class="foot-links" aria-label="Información legal">
+      <a href="index.html">Sitio público</a>
+    </nav>
+  </div>
+</footer>
+
+<script type="module" src="admin.js"></script>
+</body>
+</html>

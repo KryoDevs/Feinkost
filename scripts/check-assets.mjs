@@ -193,10 +193,45 @@ if (existsSync(vercelPath)) {
   }
 }
 
+/* ---- Backend: funciones de la API y panel del local ---- */
+const apiFiles = [
+  "api/menu.js", "api/orders.js", "api/order.js", "api/order-status.js", "api/health.js",
+  "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js",
+  "server/validate.js", "server/supabase.js", "server/admin.js", "server/http.js", "server/memory.js",
+  "api-client.js", "admin.html", "admin.js",
+];
+for (const f of apiFiles) ok(existsSync(join(root, f)), `${f} (no existe)`);
+for (const f of ["api/menu.js", "api/orders.js", "api/order.js", "api/health.js", "api/order-status.js",
+                 "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js"]) {
+  const p = join(root, f);
+  if (!existsSync(p)) continue;
+  const src = readFileSync(p, "utf8");
+  // En el runtime Node.js de Vercel, el Web handler documentado es `export fetch`
+  ok(/export\s+(async\s+)?function\s+fetch\s*\(/.test(src), `${f}: falta export fetch(request)`);
+  ok(/runtime:\s*"nodejs"/.test(src), `${f}: falta config runtime nodejs`);
+  ok(!/unsafe-inline|eval\(/.test(src), `${f}: no debe usar eval/unsafe-inline`);
+}
+if (existsSync(join(root, "admin.html"))) {
+  const doc = readFileSync(join(root, "admin.html"), "utf8");
+  ok(/<meta name="robots" content="noindex, nofollow">/.test(doc), "admin.html: debe llevar noindex");
+  ok(!/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/.test(doc), "admin.html: sin scripts inline (CSP)");
+  ok(!/<style>/.test(doc) && !/style="/.test(doc), "admin.html: sin estilos inline (CSP)");
+  ok(doc.includes('type="module" src="admin.js"'), "admin.html: debe cargar admin.js como módulo");
+}
+if (existsSync(vercelPath)) {
+  const v = JSON.parse(readFileSync(vercelPath, "utf8"));
+  const csp = (v.headers.find(h => h.source === "/(.*)")?.headers || []).find(h => h.key === "Content-Security-Policy")?.value || "";
+  ok(csp.includes("connect-src 'self' https://lnumczkramhhfsyfphgr.supabase.co"), "vercel.json: CSP connect-src debe permitir Supabase Auth (login del panel)");
+}
+if (existsSync(join(root, "sw.js"))) {
+  const sw = readFileSync(join(root, "sw.js"), "utf8");
+  ok(sw.includes('startsWith("/api/")'), "sw.js: no debe cachear /api/*");
+}
+
 if (problems.length) {
   console.error("Problemas:\n" + problems.map(p => " - " + p).join("\n"));
   process.exit(1);
 }
 console.log(
-  `OK: ${htmlRefs.length} assets de HTML + ${cssRefs.length} de CSS + fotos, manifest, sitemap, sw y vercel.json verificados.`
+  `OK: ${htmlRefs.length} assets de HTML + ${cssRefs.length} de CSS + fotos, manifest, sitemap, sw, vercel.json y API (${apiFiles.length} archivos + 8 funciones) verificados.`
 );

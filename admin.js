@@ -1,0 +1,231 @@
+/* Panel del local (/admin.html).
+ *
+ * - Login con Supabase Auth (email + contraseña) usando solo la clave pública
+ *   (publishable/anon); la autorización real la hace el backend verificando
+ *   que el usuario esté en admin_users.
+ * - Lista pedidos con GET /api/admin/orders (Bearer del access_token).
+ * - Cambia estado con POST /api/admin/status.
+ * - Métricas con GET /api/admin/metrics.
+ */
+const SB_URL = "https://lnumczkramhhfsyfphgr.supabase.co";
+const SB_ANON = "sb_publishable_TXytLE8QvJk2opAyk-w8OQ__kqgeBos";
+const SESSION_KEY = "feinkost.admin.session";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = n => "$" + Number(n).toLocaleString("es-CL");
+const fmtDate = iso => new Date(iso).toLocaleString("es-CL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+const STATUS = {
+  pending: { label: "Recibido", next: ["confirmed", "cancelled"] },
+  confirmed: { label: "Confirmado", next: ["preparing", "cancelled"] },
+  preparing: { label: "En preparación", next: ["ready", "cancelled"] },
+  ready: { label: "Listo para retirar", next: ["delivered", "cancelled"] },
+  delivered: { label: "Entregado", next: [] },
+  cancelled: { label: "Cancelado", next: [] },
+};
+const ACTION_LABEL = {
+  confirmed: "Confirmar", preparing: "En preparación", ready: "Listo",
+  delivered: "Entregado", cancelled: "Cancelar",
+};
+
+let token = null;
+let filter = "";
+
+/* ---------- Sesión ---------- */
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s.access_token || !s.expires_at || Date.now() > s.expires_at * 1000 - 60000) return null;
+    return s;
+  } catch { return null; }
+}
+function saveSession(s) {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch {}
+}
+function clearSession() {
+  try { localStorage.removeItem(SESSION_KEY); } catch {}
+}
+
+async function login(email, password) {
+  const res = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: SB_ANON, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.access_token) {
+    throw new Error("Correo o contraseña incorrectos.");
+  }
+  return { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (data.expires_in || 3600) };
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}`, Accept: "application/json" },
+  });
+  const data = await res.json().catch(() => null);
+  if (res.status === 401) { logout(); throw new Error("Tu sesión expiró. Vuelve a entrar."); }
+  if (!res.ok || (data && data.ok === false)) {
+    throw new Error(data?.message || `Error ${res.status}`);
+  }
+  return data;
+}
+
+/* ---------- Pintado ---------- */
+function renderMetrics(m) {
+  const box = $("#metricCards");
+  if (!box || !m) return;
+  const cards = [
+    ["Pedidos hoy", String(m.orders.today)],
+    ["Ventas hoy", fmt(m.orders.todayRevenueCLP)],
+    ["Pedidos totales", String(m.orders.total)],
+    ["Ventas totales", fmt(m.orders.revenueCLP)],
+  ];
+  box.innerHTML = cards.map(([k, v]) =>
+    `<div class="admin-card"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("");
+}
+
+function renderOrders(orders) {
+  const box = $("#orders");
+  if (!box) return;
+  if (!orders.length) {
+    box.innerHTML = `<p class="empty">No hay pedidos${filter ? " con ese estado" : " todavía"}.</p>`;
+    return;
+  }
+  box.innerHTML = orders.map(o => {
+    const st = STATUS[o.status] || { label: o.status, next: [] };
+    const lines = o.items.map(l => `<li>${l.qty}× ${esc(l.label)} <span>${fmt(l.subtotal)}</span></li>`).join("");
+    const actions = st.next.map(s =>
+      `<button type="button" class="tab admin-act${s === "cancelled" ? " admin-act-cancel" : ""}" data-id="${esc(o.id)}" data-status="${s}">${ACTION_LABEL[s]}</button>`).join("");
+    return `<article class="admin-order" data-order="${esc(o.id)}">
+      <div class="admin-order-head">
+        <b class="os-code">#${esc(o.shortCode)}</b>
+        <span class="os-badge" data-os="${esc(o.status)}">${esc(st.label)}</span>
+        <span class="admin-order-meta">${esc(fmtDate(o.createdAt))}</span>
+      </div>
+      <ul class="admin-lines">${lines}</ul>
+      <div class="admin-order-foot">
+        <span class="admin-order-total">Total <b>${fmt(o.total)}</b></span>
+        <span class="admin-order-name">${o.name ? "A nombre de " + esc(o.name) : "Sin nombre"}</span>
+        ${o.notes ? `<span class="admin-order-notes">Notas: ${esc(o.notes)}</span>` : ""}
+      </div>
+      <div class="admin-acts">${actions || `<span class="admin-done">Pedido cerrado</span>`}</div>
+    </article>`;
+  }).join("");
+}
+
+/* ---------- Datos ---------- */
+async function loadAll() {
+  try {
+    $("#panelErr").hidden = true;
+    const [metrics, orders] = await Promise.all([
+      api("/api/admin/metrics"),
+      api(`/api/admin/orders?limit=50${filter ? `&status=${filter}` : ""}`),
+    ]);
+    renderMetrics(metrics);
+    renderOrders(orders.orders || []);
+  } catch (e) {
+    const err = $("#panelErr");
+    err.textContent = e.message;
+    err.hidden = false;
+  }
+}
+
+async function setStatus(id, status) {
+  try {
+    $("#panelErr").hidden = true;
+    await api("/api/admin/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    await loadAll();
+  } catch (e) {
+    const err = $("#panelErr");
+    err.textContent = e.message;
+    err.hidden = false;
+  }
+}
+
+function showLoggedIn() {
+  $("#loginBox").hidden = true;
+  $("#panel").hidden = false;
+  $("#logout").hidden = false;
+}
+function showLogin() {
+  $("#loginBox").hidden = false;
+  $("#panel").hidden = true;
+  $("#logout").hidden = true;
+}
+function logout() {
+  token = null;
+  clearSession();
+  showLogin();
+}
+
+/* ---------- Eventos ---------- */
+function init() {
+  document.querySelectorAll("[data-year]").forEach(el => { el.textContent = String(new Date().getFullYear()); });
+
+  $("#loginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = $("#loginErr");
+    err.hidden = true;
+    const btn = $("#loginBtn");
+    btn.disabled = true;
+    btn.textContent = "Entrando…";
+    try {
+      const session = await login($("#email").value.trim(), $("#pass").value);
+      token = session.access_token;
+      // Verifica que la cuenta sea admin antes de guardar la sesión
+      await api("/api/admin/metrics");
+      saveSession(session);
+      showLoggedIn();
+      await loadAll();
+    } catch (ex) {
+      token = null;
+      err.textContent = ex.message || "No se pudo entrar.";
+      err.hidden = false;
+      try { localStorage.removeItem(SESSION_KEY); } catch {}
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Entrar al panel";
+    }
+  });
+
+  $("#logout").addEventListener("click", logout);
+
+  $("#refresh").addEventListener("click", loadAll);
+
+  document.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => {
+    filter = b.dataset.filter;
+    document.querySelectorAll("[data-filter]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    b.classList.add("active");
+    document.querySelectorAll("[data-filter]").forEach(x => { if (x !== b) x.classList.remove("active"); });
+    loadAll();
+  }));
+
+  $("#orders").addEventListener("click", e => {
+    const b = e.target.closest("button[data-status]");
+    if (b) setStatus(b.dataset.id, b.dataset.status);
+  });
+
+  // Sesión guardada → entra directo
+  const s = loadSession();
+  if (s) {
+    token = s.access_token;
+    showLoggedIn();
+    loadAll();
+  } else {
+    showLogin();
+  }
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}
