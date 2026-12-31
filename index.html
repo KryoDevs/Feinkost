@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Feinkost Foodtruck | Comida asiática en Paillaco</title>
 <meta name="description" content="Feinkost Foodtruck en Paillaco: handrolls, onigiris, sushi burger, ramen, kimbap, pollo picante y dobladitas. Pide por WhatsApp.">
-<meta name="theme-color" content="#15234a">
+<meta name="theme-color" content="#201d18">
 <meta property="og:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta property="og:description" content="Handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante en Paillaco. Arma tu pedido y envíalo por WhatsApp.">
 <meta property="og:type" content="website">
@@ -25,27 +25,29 @@
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/shippori-mincho-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/bricolage-grotesque-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fraunces-latin-full-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json" id="ld">{}</script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
+<div class="stripe" aria-hidden="true"></div>
+
 <header class="top">
   <div class="wrap top-in">
     <a class="brand" href="#inicio" aria-label="Feinkost Foodtruck, ir al inicio">
-      <span class="hanko" aria-hidden="true"><b>F</b><i>829</i></span>
-      <span class="brand-t"><b>Feinkost</b><small>Foodtruck · Paillaco</small></span>
+      <span class="brand-logo"><img src="logo.png" alt="" width="52" height="52"></span>
+      <span class="brand-t"><b>Feinkost</b><small>Food truck · Paillaco</small></span>
     </a>
     <nav class="nav" id="nav" aria-label="Principal">
       <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Abrir menú">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <div class="nav-links" id="navLinks">
-        <a href="#menu"><i>01</i> Menú</a>
-        <a href="#ubicacion"><i>02</i> Ubicación</a>
-        <a href="#contacto"><i>03</i> Contacto</a>
+        <a href="#menu">Menú</a>
+        <a href="#ubicacion">Ubicación</a>
+        <a href="#contacto">Contacto</a>
       </div>
       <button class="cart-btn" id="openCart" type="button" aria-label="Mi pedido: 0 productos">Mi pedido <span class="n" id="count" aria-live="polite">0</span></button>
     </nav>
@@ -57,55 +59,41 @@
   <section class="hero" aria-labelledby="hero-t">
     <div class="wrap hero-in">
       <div class="hero-copy">
-        <p class="kicker"><span class="idx">N.º 829</span> <span data-site="localityLine">Paillaco, Los Ríos</span> · <span data-site="cuisine">Comida asiática</span></p>
-        <h1 id="hero-t">Handrolls, onigiris y <em>sushi burger</em></h1>
+        <p class="hero-meta"><span class="tag">N.º 829</span> <span data-site="localityLine">Paillaco, Los Ríos</span> · <span data-site="cuisine">Comida asiática</span></p>
+        <h1 id="hero-t">Handrolls, onigiris <em>y sushi burger</em></h1>
         <p class="lead">Ramen, kimbap, pollo picante y dobladitas, preparados al momento en nuestro food truck. Elige del menú, arma tu pedido y envíalo por WhatsApp: lo retiras en Av. Vicuña Mackenna 829.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="#menu">Ver el menú <span class="arr" aria-hidden="true">→</span></a>
-          <a class="btn btn-ghost" href="#ubicacion">Cómo llegar</a>
+          <a class="btn btn-solid" href="#menu">Ver el menú <span class="arr" aria-hidden="true">↓</span></a>
+          <a class="btn btn-line" href="#ubicacion">Cómo llegar</a>
         </div>
       </div>
-      <div class="hero-logo">
-        <span class="enso" aria-hidden="true">
-          <svg viewBox="0 0 200 200">
-            <circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-dasharray="466 75" transform="rotate(-58 100 100)"/>
-          </svg>
-          <img src="logo.png" alt="" width="240" height="240">
-        </span>
-        <span class="hanko hanko-lg" aria-hidden="true"><b>F</b><i>829</i></span>
+      <div class="hero-badge" aria-hidden="true">
+        <span class="badge-disc"><img src="logo.png" alt="" width="200" height="200"></span>
+        <span class="badge-note">Al momento<br>en Paillaco</span>
       </div>
-      <p class="hero-edge" aria-hidden="true">FEINKOST · PAILLACO · LOS RÍOS · CHILE</p>
     </div>
-
-    <div class="ticker">
-      <div class="wrap ticker-in">
-        <a class="tk" href="#ubicacion">
-          <small>Dónde</small>
+    <div class="hero-strip">
+      <div class="wrap hero-strip-in">
+        <a class="fact" href="#ubicacion">
+          <span class="fact-k">Dirección</span>
           <b data-site="address">Av. Vicuña Mackenna 829</b>
         </a>
-        <div class="tk">
-          <small>Horario</small>
+        <div class="fact">
+          <span class="fact-k">Horario</span>
           <b data-site="hoursSummary">Lun–vie 10:00–22:30 · Sáb–dom 16:30–22:30</b>
           <span class="status-live" aria-live="polite"><em class="status" data-status>Abierto ahora</em><span class="status-detail" data-status-detail></span></span>
         </div>
-        <a class="tk" data-wa-link target="_blank" rel="noopener noreferrer">
-          <small>Pedidos</small>
+        <a class="fact" data-wa-link target="_blank" rel="noopener noreferrer">
+          <span class="fact-k">Pedidos</span>
           <b data-site="waDisplay">+56 9 4906 3435</b>
         </a>
       </div>
     </div>
   </section>
 
-  <div class="noren" aria-hidden="true">
-    <span></span><span></span><span class="seal"><b>F</b></span><span></span><span></span>
-  </div>
-
   <section id="menu" class="wrap" aria-labelledby="menu-t">
-    <div class="section-head">
-      <div>
-        <p class="kicker"><span class="idx">01</span> La carta</p>
-        <h2 id="menu-t">Nuestro menú</h2>
-      </div>
+    <div class="bar-head">
+      <h2 id="menu-t">La carta</h2>
       <p>Elige lo que quieras y toca “Agregar”. Al terminar, envías el pedido por WhatsApp. Precios en pesos chilenos, IVA incluido. Pedidos para retiro en el local.</p>
     </div>
     <div class="menu-tools">
@@ -119,7 +107,7 @@
 
     <div class="feature">
       <div class="feature-txt">
-        <p class="kicker"><span class="idx">La estrella</span></p>
+        <p class="tag tag-dark">La estrella</p>
         <h3>Sushi Burger</h3>
         <p>Arroz de sushi en formato hamburguesa, con base de queso Philadelphia, palta, cebollín y pimiento rojo. Elige pollo mechado o apanado, camarón o salmón.</p>
       </div>
@@ -133,11 +121,8 @@
 
   <section id="ubicacion" class="loc" aria-labelledby="map-t">
     <div class="wrap">
-      <div class="section-head">
-        <div>
-          <p class="kicker"><span class="idx">02</span> Visítanos</p>
-          <h2 id="map-t">Dónde estamos</h2>
-        </div>
+      <div class="bar-head">
+        <h2 id="map-t">Dónde estamos</h2>
         <p>Estamos en <span data-site="localityLine">Paillaco, Los Ríos</span>. Te esperamos.</p>
       </div>
       <div class="map">
@@ -213,11 +198,8 @@
   </section>
 
   <section id="contacto" class="wrap" aria-labelledby="ct-t">
-    <div class="section-head">
-      <div>
-        <p class="kicker"><span class="idx">03</span> Contacto</p>
-        <h2 id="ct-t">Escríbenos</h2>
-      </div>
+    <div class="bar-head">
+      <h2 id="ct-t">Escríbenos</h2>
     </div>
     <div class="contact">
       <a class="c" data-wa-link target="_blank" rel="noopener noreferrer">

@@ -42,9 +42,9 @@ El resto del sitio (footer, tarjetas, horarios, JSON-LD, estado abierto/cerrado,
 ### 2.3 Marca e imágenes
 
 - `logo.png` (512×512), `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` (180×180).
-- `og-image.png` 1200×630 (fondo índigo con seigaiha, aro dorado + logo a la izquierda, feinkost en Shippori Mincho a la derecha, píldora bermellón con el WhatsApp y franja noren abajo). Se generó con resvg a partir de un SVG; si cambias de marca, rehazla con los mismos elementos y colores del sitio.
-- Colores y tipografías: `:root` en `styles.css` (`--washi`, `--ink`, `--red`, `--gold`, `--f-*`…). Mantén el contraste AA de los tokens sobre el papel (hay un test que lo verifica).
-- Motivos de la identidad «washi & indigo» (todos en `styles.css` salvo el sello del HTML): sello `hanko` («F 829», el número de la dirección), cortina `noren` de 5 paneles bajo el hero, aro `enso` tras el logo, patrón `seigaiha` (arcos de ola) en `.top::after`, `.feature` y `.loc`, grano de papel washi en `body`, y banda tipo ticket `.ticker` con dirección, horario y WhatsApp. Repítelos si cambias el negocio; no los sustituyas por tarjetas con sombra.
+- `og-image.png` 1200×630 con la identidad «ticket»: tira de rayas mostaza/carbón arriba, fondo carbón con el logo en recuadro mostaza a la izquierda, «Feinkost» en Fraunces a la derecha, etiqueta mostaza con la línea de especialidad y barra mostaza con el WhatsApp abajo. Se generó con resvg a partir de un SVG; si cambias de marca, rehazla con los mismos elementos y colores del sitio.
+- Colores y tipografías: `:root` en `styles.css` (`--coal`, `--paper`, `--mustard`, `--red`, `--gold`, `--f-*`…). Mantén el contraste AA de los tokens sobre el papel (hay un test que lo verifica).
+- Motivos de la identidad «ticket» (casi todos en `styles.css`): tira de rayas `.stripe` (mostaza/carbón) al inicio de página, `::before` troquelado en las tarjetas `.card` y en `.feature`, subtítulos en mayúsculas condensadas de Bricolage (`font-stretch:80%`), itálica de Fraunces en los énfasis del titular, cifras y etiquetas en IBM Plex Mono, y la banda mostaza `.hero-strip` con dirección, horario y WhatsApp. Todo es recto (`border-radius:0`); solo el logo va en círculo. Repítelos si cambias el negocio.
 - Fuentes: van en `fonts/` (woff2, licencia OFL) y se declaran con `@font-face`; si cambias de familias, actualiza los `@font-face`, `--f-display/--f-body/--f-mono`, el `<link rel="preload">` de `index.html` y `PRECACHE` en `sw.js`.
 - `photos/*.webp` (4:3, 800×600 aprox.). Reemplaza **todas** las de Feinkost.
 
@@ -65,7 +65,7 @@ Edita `terminos.html` y `privacidad.html`: nombre del negocio, dirección, Whats
 ### 2.6 Configuración de producción
 
 - `vercel.json`: buildCommand `echo`, outputDirectory `"."`, cabeceras. La CSP ya permite `wa.me`; si agregas scripts externos (analítica, mapas embebidos, fuentes), **actualiza la CSP** o no cargarán.
-- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v6`).
+- Sube `VERSION` en `sw.js` cada vez que cambies `PRECACHE` (hoy `v7`).
 - `manifest.webmanifest`: `name`, `short_name`, `description`, colores, `id`, `shortcuts`.
 - Borra las variables/archivos que no uses (no hay `.env`).
 

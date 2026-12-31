@@ -49,7 +49,7 @@ const cssPath = join(root, "styles.css");
 let cssRefs = [];
 if (existsSync(cssPath)) {
   const css = readFileSync(cssPath, "utf8");
-  // Los data: URI (grano de papel, seigaiha) no son archivos: se ignoran al buscar rutas locales
+  // Los data: URI (si hubiera) no son archivos: se ignoran al buscar rutas locales
   const cssNoData = css.replace(/url\(\s*["']?data:[\s\S]*?\)/g, "");
   cssRefs = [...cssNoData.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)]
     .map(m => m[1])
