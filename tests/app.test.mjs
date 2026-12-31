@@ -323,10 +323,11 @@ test("index.html: cabecera con menú móvil accesible y enlaces a Maps y Waze", 
 test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  // Paleta «imprenta de feria»: papel crema + tinta azul de pizarra
-  assert.match(css, /--paper:#efe3cd/);
-  assert.match(css, /--ink:#1e2a4a/);
-  assert.match(css, /--muted:#4a4f5e/);
+  // Paleta «washi & indigo»: papel washi + tinta índigo + bermellón
+  assert.match(css, /--washi:#f7f0e2/);
+  assert.match(css, /--ink:#15234a/);
+  assert.match(css, /--muted:#4b5675/);
+  assert.match(css, /--red:#e0492e/);
   assert.match(css, /--red-text:#ef5a60/);
   // Hamburguesa visible en móvil y panel desplegable
   assert.match(css, /@media \(max-width:720px\)\{[\s\S]*\.nav-toggle\{display:inline-flex\}/);
@@ -335,11 +336,10 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
   assert.match(css, /\.stepper button\{width:44px;height:44px/);
   assert.match(css, /\.close\{width:44px;height:44px/);
   assert.match(css, /\.add\{[^}]*min-height:44px/);
-  // Movimiento reducido desactiva animaciones decorativas
-  assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*hero-logo img\{animation:none!important\}/);
-  assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*marquee-track\{animation:none!important\}/);
+  // Movimiento reducido
+  assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*animation:none!important/);
 
-  // Cálculo de contraste WCAG de los tokens sobre el papel (#efe3cd)
+  // Contraste WCAG de los tokens sobre el papel washi (#f7f0e2)
   const lum = hex => {
     const c = hex.replace("#","");
     const [r,g,b] = [0,2,4].map(i => parseInt(c.slice(i,i+2),16)/255)
@@ -347,13 +347,18 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
     return 0.2126*r + 0.7152*g + 0.0722*b;
   };
   const ratio = (a,b) => { const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p); return (x+0.05)/(y+0.05); };
-  for (const [name, hex] of [["ink","#1e2a4a"],["ink-2","#2c3a5e"],["muted","#4a4f5e"],["red-2","#a3231d"]]) {
-    assert.ok(ratio(hex, "#efe3cd") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre papel (tiene ${ratio(hex,"#efe3cd").toFixed(2)})`);
+  for (const [name, hex] of [["ink","#15234a"],["ink-2","#22335f"],["muted","#4b5675"],["red-2","#b02a16"]]) {
+    assert.ok(ratio(hex, "#f7f0e2") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre washi (tiene ${ratio(hex,"#f7f0e2").toFixed(2)})`);
   }
-  // Texto claro sobre tinta (botones primarios, features, sticky)
-  assert.ok(ratio("#fff4e4", "#1e2a4a") >= 4.5, "cream sobre ink ≥ 4.5:1");
-  assert.ok(ratio("#f0b429", "#1e2a4a") >= 4.5, "gold sobre ink ≥ 4.5:1");
-  assert.ok(ratio("#f6f1e3", "#1f8a4c") >= 3.0, "texto del botón de WhatsApp legible");
+  // Texto claro sobre índigo, bermellón y verde WhatsApp
+  assert.ok(ratio("#f7f0e2", "#15234a") >= 4.5, "washi sobre ink ≥ 4.5:1");
+  assert.ok(ratio("#f7f0e2", "#b02a16") >= 4.5, "washi sobre red-2 ≥ 4.5:1");
+  assert.ok(ratio("#d9b66b", "#15234a") >= 4.5, "gold sobre ink ≥ 4.5:1");
+  assert.ok(ratio("#f6f1e3", "#1e8a4f") >= 3.0, "texto del botón de WhatsApp legible");
+  // Área táctil del sello y los botones tipo pastilla
+  assert.match(css, /--f-display:"Shippori Mincho"/);
+  assert.match(css, /--f-body:"Archivo"/);
+  assert.match(css, /--f-mono:"JetBrains Mono"/);
 });
 
 /* ===== Fase 4: SEO, metadatos y PWA ===== */
@@ -382,7 +387,7 @@ test("manifest.webmanifest es instalable y sus iconos existen", async () => {
   assert.equal(mf.start_url, "/");
   assert.equal(mf.scope, "/");
   assert.equal(mf.display, "standalone");
-  assert.equal(mf.theme_color, "#efe3cd");
+  assert.equal(mf.theme_color, "#15234a");
   const sizes = mf.icons.map(i => i.sizes);
   assert.ok(sizes.includes("192x192") && sizes.includes("512x512"));
   for (const ic of mf.icons) {
@@ -408,7 +413,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v5"/);
+  assert.match(sw, /const VERSION = "v6"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -771,27 +776,32 @@ test("siteStrings incluye mapHint coherente con SITE (sin duplicar datos en el H
   assert.ok(s.mapHint.includes(SITE.number));
 });
 
-/* ===== Ronda «imprenta de feria»: identidad propia, sin clichés de plantilla ===== */
+/* ===== Ronda «washi & indigo»: identidad única y profesional ===== */
 test("tipografías locales OFL: archivos, @font-face, preload y precache", async () => {
   const { readFile, readdir, stat } = await import("node:fs/promises");
   const files = (await readdir(new URL("../fonts/", import.meta.url))).sort();
   const woff = files.filter(f => f.endsWith(".woff2"));
-  assert.equal(woff.length, 6, "seis archivos de fuente (4 familias)");
+  assert.deepEqual(woff, [
+    "archivo-latin-wdth-normal.woff2",
+    "jetbrains-mono-latin-wght-normal.woff2",
+    "shippori-mincho-latin-500-normal.woff2",
+    "shippori-mincho-latin-700-normal.woff2",
+  ]);
   assert.ok(files.includes("OFL.txt"), "licencia OFL junto a las fuentes");
   for (const f of woff) {
     const st = await stat(new URL(`../fonts/${f}`, import.meta.url));
     assert.ok(st.size > 5000, `${f} no vacío`);
   }
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  for (const fam of ["Alfa Slab One", "Karla", "Caveat", "Space Mono"]) {
+  for (const fam of ["Shippori Mincho", "Archivo", "JetBrains Mono"]) {
     assert.ok(css.includes(`font-family:"${fam}"`), `@font-face de ${fam}`);
   }
   for (const f of woff) {
     assert.ok(css.includes(`url("fonts/${f}")`), `styles.css referencia fonts/${f}`);
   }
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /<link rel="preload" href="fonts\/alfa-slab-one-latin-400-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
-  assert.match(html, /<link rel="preload" href="fonts\/karla-latin-wght-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
+  assert.match(html, /<link rel="preload" href="fonts\/archivo-latin-wdth-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
+  assert.match(html, /<link rel="preload" href="fonts\/shippori-mincho-latin-700-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   for (const f of woff) assert.ok(sw.includes(`/fonts/${f}`), `sw precachea /fonts/${f}`);
   const v = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
@@ -800,39 +810,53 @@ test("tipografías locales OFL: archivos, @font-face, preload y precache", async
   assert.match(fontHeaders.headers[0].value, /max-age=604800/);
 });
 
-test("styles.css: sistema «imprenta de feria» sin clichés de plantilla IA", async () => {
+test("styles.css: sistema «washi & indigo» con motivos propios y sin clichés de plantilla IA", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  // Papel crema (sin modo oscuro por defecto) y tipografías con carácter
+  // Papel washi con grano de papel (data URI SVG feTurbulence), no degradados
   assert.match(css, /color-scheme:light/);
-  assert.match(css, /body\{[^}]*font-family:var\(--f-body\)/);
-  assert.match(css, /h1\{[^}]*font-family:var\(--f-display\)/);
-  // Nada de Inter, ni blur de vidrio, ni degradados de plantilla
+  assert.match(css, /background-image:url\("data:image\/svg\+xml,%3Csvg[^"]*feTurbulence/);
+  // Motivos propios: seigaiha (arcos), noren (cortina), sello hanko, enso
+  assert.match(css, /\.top::after\{[^}]*width='44'|patternUnits='userSpaceOnUse'[^"]*circle/);
+  assert.match(css, /\.noren\{display:grid;grid-template-columns:repeat\(5,1fr\)/);
+  assert.match(css, /\.hanko\{display:inline-grid/);
+  assert.match(css, /\.enso\{position:relative;display:grid/);
+  // Nada de Inter, blur de vidrio, morados ni degradados suaves
   assert.doesNotMatch(css, /"Inter"/);
   assert.doesNotMatch(css, /backdrop-filter/);
-  // (se permite repeating-linear-gradient como trama rayada de imprenta, no degradados suaves)
   assert.doesNotMatch(css, /(?<!repeating-)linear-gradient\(/);
-  assert.doesNotMatch(css, /radial-gradient\(60%|radial-gradient\(circle/);
-  // Sin morados de landing genérica
-  assert.doesNotMatch(css, /#7c3aed|#4f46e5|#8b5cf6|violet|indigo/i);
-  // Textura de medio tono + cinta de platos + sello circular
-  assert.match(css, /background-image:radial-gradient\(rgba\(30,42,74,\.13\) 1px/);
-  assert.match(css, /\.stamp-big svg\{/);
-  assert.match(css, /\.marquee-track\{/);
-  assert.match(css, /\.feature\{[^}]*box-shadow:8px 8px 0 var\(--ink\)/);
+  assert.doesNotMatch(css, /radial-gradient\(/);
+  assert.doesNotMatch(css, /#7c3aed|#4f46e5|#8b5cf6|violet|indigo;|magenta/i);
+  // Sin rotaciones decorativas en las tarjetas del menú (carta sobria)
+  assert.doesNotMatch(css, /\.card:nth-child\(3n/);
+  // Bloques oscuros: hero, banda de datos clara y ubicación con seigaiha
+  assert.match(css, /\.hero\{[^}]*background:var\(--ink\)/);
+  assert.match(css, /\.ticker\{background:var\(--washi\)/);
+  assert.match(css, /\.loc\{[^}]*background:var\(--ink\)/);
 });
 
-test("index.html: portada nueva (sello circular, cinta de platos, numeración editorial)", async () => {
+test("index.html: portada washi & indigo (noren, hanko, enso, banda ticket)", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /<span class="stamp-big" aria-hidden="true">[\s\S]*<textPath href="#stamp-ring"/);
-  assert.match(html, /<div class="hero-marquee" aria-hidden="true">\s*<div class="marquee-track">/);
-  assert.match(html, /<p class="hand-note">/);
-  assert.match(html, /<span class="mono">01<\/span> Menú/);
-  assert.match(html, /<span class="mono">02<\/span> Ubicación/);
-  assert.match(html, /<span class="mono">03<\/span> Contacto/);
-  assert.match(html, /data-site="cuisine"/);
-  // El menú lo sigue pintando app.js (sin HTML estático duplicado)
+  // Motivos propios
+  assert.match(html, /<div class="noren" aria-hidden="true">\s*<span><\/span><span><\/span><span class="seal"><b>F<\/b><\/span>/);
+  assert.match(html, /<span class="hanko" aria-hidden="true"><b>F<\/b><i>829<\/i><\/span>/);
+  assert.match(html, /<span class="enso" aria-hidden="true">\s*<svg viewBox="0 0 200 200">/);
+  assert.match(html, /<p class="hero-edge" aria-hidden="true">FEINKOST · PAILLACO · LOS RÍOS · CHILE<\/p>/);
+  // Banda de datos tipo ticket con los marcadores data-* de siempre
+  assert.match(html, /<div class="ticker">\s*<div class="wrap ticker-in">/);
+  assert.match(html, /class="tk"[^>]*>[\s\S]*data-site="address"/);
+  assert.match(html, /data-site="hoursSummary"/);
+  assert.match(html, /class="tk" data-wa-link/);
+  // Numeración editorial de secciones
+  assert.match(html, /<span class="idx">01<\/span> La carta/);
+  assert.match(html, /<span class="idx">02<\/span> Visítanos/);
+  assert.match(html, /<span class="idx">03<\/span> Contacto/);
+  // El menú lo sigue pintando app.js; sin estilos inline; logo original intacto
   assert.match(html, /<div id="menuList"><\/div>/);
   assert.doesNotMatch(html, /style="|<style>/);
+  assert.match(html, /<img src="logo\.png" alt="" width="240" height="240">/);
+  // El mapa sigue con su pin en la esquina y acciones fuera del SVG
+  assert.match(html, /<circle cx="272\.3" cy="133\.8"/);
+  assert.match(html, /<div class="map-actions">/);
 });

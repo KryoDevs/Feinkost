@@ -6,7 +6,7 @@
  * - El carrito vive en localStorage, no aquí.
  * Subir VERSION cuando cambie la lista de assets precacheados.
  */
-const VERSION = "v5";
+const VERSION = "v6";
 const CACHE = `feinkost-${VERSION}`;
 
 const PRECACHE = [
@@ -24,12 +24,10 @@ const PRECACHE = [
   "/terminos.html",
   "/privacidad.html",
   "/legal.js",
-  "/fonts/alfa-slab-one-latin-400-normal.woff2",
-  "/fonts/karla-latin-wght-normal.woff2",
-  "/fonts/karla-latin-wght-italic.woff2",
-  "/fonts/caveat-latin-wght-normal.woff2",
-  "/fonts/space-mono-latin-400-normal.woff2",
-  "/fonts/space-mono-latin-700-normal.woff2",
+  "/fonts/shippori-mincho-latin-700-normal.woff2",
+  "/fonts/shippori-mincho-latin-500-normal.woff2",
+  "/fonts/archivo-latin-wdth-normal.woff2",
+  "/fonts/jetbrains-mono-latin-wght-normal.woff2",
   "/photos/california.webp",
   "/photos/futomaki.webp",
   "/photos/kaito.webp",

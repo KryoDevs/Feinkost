@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Feinkost Foodtruck | Comida asiática en Paillaco</title>
 <meta name="description" content="Feinkost Foodtruck en Paillaco: handrolls, onigiris, sushi burger, ramen, kimbap, pollo picante y dobladitas. Pide por WhatsApp.">
-<meta name="theme-color" content="#efe3cd">
+<meta name="theme-color" content="#15234a">
 <meta property="og:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta property="og:description" content="Handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante en Paillaco. Arma tu pedido y envíalo por WhatsApp.">
 <meta property="og:type" content="website">
@@ -25,8 +25,8 @@
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/alfa-slab-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/karla-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/shippori-mincho-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json" id="ld">{}</script>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -35,18 +35,17 @@
 <header class="top">
   <div class="wrap top-in">
     <a class="brand" href="#inicio" aria-label="Feinkost Foodtruck, ir al inicio">
-      <img class="stamp" src="logo.png" alt="" width="52" height="52" aria-hidden="true">
+      <span class="hanko" aria-hidden="true"><b>F</b><i>829</i></span>
       <span class="brand-t"><b>Feinkost</b><small>Foodtruck · Paillaco</small></span>
     </a>
-    <span class="nav-stamp" aria-hidden="true">N.º 829 · Paillaco</span>
     <nav class="nav" id="nav" aria-label="Principal">
       <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Abrir menú">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <div class="nav-links" id="navLinks">
-        <a href="#menu"><span class="mono">01</span> Menú</a>
-        <a href="#ubicacion"><span class="mono">02</span> Ubicación</a>
-        <a href="#contacto"><span class="mono">03</span> Contacto</a>
+        <a href="#menu"><i>01</i> Menú</a>
+        <a href="#ubicacion"><i>02</i> Ubicación</a>
+        <a href="#contacto"><i>03</i> Contacto</a>
       </div>
       <button class="cart-btn" id="openCart" type="button" aria-label="Mi pedido: 0 productos">Mi pedido <span class="n" id="count" aria-live="polite">0</span></button>
     </nav>
@@ -55,63 +54,56 @@
 
 <main id="inicio">
 
-  <section class="hero wrap" aria-labelledby="hero-t">
-    <div class="hero-logo">
-      <span class="stamp-big" aria-hidden="true">
-        <svg viewBox="0 0 120 120">
-          <defs>
-            <path id="stamp-ring" d="M60 60 m-44 0 a44 44 0 1 1 88 0 a44 44 0 1 1 -88 0"/>
-          </defs>
-          <circle cx="60" cy="60" r="57" fill="none" stroke="currentColor" stroke-width="1.1"/>
-          <circle cx="60" cy="60" r="33" fill="none" stroke="currentColor" stroke-width="1.1"/>
-          <text class="stamp-ring-t"><textPath href="#stamp-ring" startOffset="0">FEINKOST · PAILLACO · LOS RÍOS · CHILE ·</textPath></text>
-          <circle cx="60" cy="100" r="2.4" fill="currentColor"/>
-        </svg>
-        <img src="logo.png" alt="" width="120" height="120">
-      </span>
-      <p class="hand-note">hecho al momento <span aria-hidden="true">✳</span> para llevar</p>
-    </div>
-    <div class="hero-copy">
-      <p class="kicker"><span class="art">N.º 01</span> <span data-site="localityLine">Paillaco, Los Ríos</span> · <span data-site="cuisine">Comida asiática</span></p>
-      <h1 id="hero-t">Handrolls, onigiris<br>y <em>sushi burger</em></h1>
-      <p class="lead">Ramen, kimbap, pollo picante y dobladitas, preparados al momento en nuestro food truck. Elige del menú, arma tu pedido y envíalo por WhatsApp: lo retiras en Av. Vicuña Mackenna 829.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="#menu">Ver el menú <span class="arr" aria-hidden="true">→</span></a>
-        <a class="btn btn-ghost" href="#ubicacion">Cómo llegar</a>
+  <section class="hero" aria-labelledby="hero-t">
+    <div class="wrap hero-in">
+      <div class="hero-copy">
+        <p class="kicker"><span class="idx">N.º 829</span> <span data-site="localityLine">Paillaco, Los Ríos</span> · <span data-site="cuisine">Comida asiática</span></p>
+        <h1 id="hero-t">Handrolls, onigiris y <em>sushi burger</em></h1>
+        <p class="lead">Ramen, kimbap, pollo picante y dobladitas, preparados al momento en nuestro food truck. Elige del menú, arma tu pedido y envíalo por WhatsApp: lo retiras en Av. Vicuña Mackenna 829.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#menu">Ver el menú <span class="arr" aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="#ubicacion">Cómo llegar</a>
+        </div>
       </div>
+      <div class="hero-logo">
+        <span class="enso" aria-hidden="true">
+          <svg viewBox="0 0 200 200">
+            <circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-dasharray="466 75" transform="rotate(-58 100 100)"/>
+          </svg>
+          <img src="logo.png" alt="" width="240" height="240">
+        </span>
+        <span class="hanko hanko-lg" aria-hidden="true"><b>F</b><i>829</i></span>
+      </div>
+      <p class="hero-edge" aria-hidden="true">FEINKOST · PAILLACO · LOS RÍOS · CHILE</p>
     </div>
-    <div class="hero-marquee" aria-hidden="true">
-      <div class="marquee-track">
-        <span>Handrolls</span><i>✳</i><span>Onigiris</span><i>✳</i><span>Sushi Burger</span><i>✳</i><span>Ramen</span><i>✳</i><span>Kimbap</span><i>✳</i><span>Pollo picante</span><i>✳</i><span>Dobladitas</span><i>✳</i>
-        <span>Handrolls</span><i>✳</i><span>Onigiris</span><i>✳</i><span>Sushi Burger</span><i>✳</i><span>Ramen</span><i>✳</i><span>Kimbap</span><i>✳</i><span>Pollo picante</span><i>✳</i><span>Dobladitas</span><i>✳</i>
+
+    <div class="ticker">
+      <div class="wrap ticker-in">
+        <a class="tk" href="#ubicacion">
+          <small>Dónde</small>
+          <b data-site="address">Av. Vicuña Mackenna 829</b>
+        </a>
+        <div class="tk">
+          <small>Horario</small>
+          <b data-site="hoursSummary">Lun–vie 10:00–22:30 · Sáb–dom 16:30–22:30</b>
+          <span class="status-live" aria-live="polite"><em class="status" data-status>Abierto ahora</em><span class="status-detail" data-status-detail></span></span>
+        </div>
+        <a class="tk" data-wa-link target="_blank" rel="noopener noreferrer">
+          <small>Pedidos</small>
+          <b data-site="waDisplay">+56 9 4906 3435</b>
+        </a>
       </div>
     </div>
   </section>
 
-  <section class="facts" aria-label="Datos del local">
-    <div class="wrap facts-in">
-      <a class="fact" href="#ubicacion">
-        <small><span class="mono">A.</span> Dónde</small>
-        <b data-site="address">Av. Vicuña Mackenna 829</b>
-        <span data-site="localityLine">Paillaco, Los Ríos</span>
-      </a>
-      <div class="fact">
-        <small><span class="mono">B.</span> Horario</small>
-        <b data-site="hoursSummary">Lun–vie 10:00–22:30 · Sáb–dom 16:30–22:30</b>
-        <span class="status-live" aria-live="polite"><em class="status" data-status>Abierto ahora</em><span class="status-detail" data-status-detail></span></span>
-      </div>
-      <a class="fact" data-wa-link target="_blank" rel="noopener noreferrer">
-        <small><span class="mono">C.</span> Pedidos</small>
-        <b data-site="waDisplay">+56 9 4906 3435</b>
-        <span>WhatsApp directo</span>
-      </a>
-    </div>
-  </section>
+  <div class="noren" aria-hidden="true">
+    <span></span><span></span><span class="seal"><b>F</b></span><span></span><span></span>
+  </div>
 
   <section id="menu" class="wrap" aria-labelledby="menu-t">
     <div class="section-head">
       <div>
-        <p class="kicker"><span class="art">La carta</span></p>
+        <p class="kicker"><span class="idx">01</span> La carta</p>
         <h2 id="menu-t">Nuestro menú</h2>
       </div>
       <p>Elige lo que quieras y toca “Agregar”. Al terminar, envías el pedido por WhatsApp. Precios en pesos chilenos, IVA incluido. Pedidos para retiro en el local.</p>
@@ -127,7 +119,7 @@
 
     <div class="feature">
       <div class="feature-txt">
-        <p class="kicker"><span class="art">La estrella</span></p>
+        <p class="kicker"><span class="idx">La estrella</span></p>
         <h3>Sushi Burger</h3>
         <p>Arroz de sushi en formato hamburguesa, con base de queso Philadelphia, palta, cebollín y pimiento rojo. Elige pollo mechado o apanado, camarón o salmón.</p>
       </div>
@@ -139,81 +131,83 @@
     </div>
   </section>
 
-  <section id="ubicacion" class="wrap" aria-labelledby="map-t">
-    <div class="section-head">
-      <div>
-        <p class="kicker"><span class="art">02</span> Visítanos</p>
-        <h2 id="map-t">Dónde estamos</h2>
-      </div>
-      <p>Estamos en <span data-site="localityLine">Paillaco, Los Ríos</span>. Te esperamos.</p>
-    </div>
-    <div class="map">
-      <div class="map-info">
+  <section id="ubicacion" class="loc" aria-labelledby="map-t">
+    <div class="wrap">
+      <div class="section-head">
         <div>
-          <h3 data-site="address">Av. Vicuña Mackenna 829</h3>
-          <p data-site="localityFull">Paillaco, Los Ríos, Chile</p>
+          <p class="kicker"><span class="idx">02</span> Visítanos</p>
+          <h2 id="map-t">Dónde estamos</h2>
         </div>
-        <p class="status-line"><em class="status" data-status>Abierto ahora</em> <span data-status-detail></span></p>
-        <ul class="hours" data-hours></ul>
-        <p class="hours-note">Horarios según Google Maps. Confirma por WhatsApp antes de venir.</p>
+        <p>Estamos en <span data-site="localityLine">Paillaco, Los Ríos</span>. Te esperamos.</p>
       </div>
-      <div class="map-art">
-        <div class="map-canvas">
+      <div class="map">
+        <div class="map-info">
+          <div>
+            <h3 data-site="address">Av. Vicuña Mackenna 829</h3>
+            <p data-site="localityFull">Paillaco, Los Ríos, Chile</p>
+          </div>
+          <p class="status-line"><em class="status" data-status>Abierto ahora</em> <span data-status-detail></span></p>
+          <ul class="hours" data-hours></ul>
+          <p class="hours-note">Horarios según Google Maps. Confirma por WhatsApp antes de venir.</p>
+        </div>
+        <div class="map-art">
+          <div class="map-canvas">
 <svg class="map-svg" viewBox="0 0 360 252" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa esquemático del centro de Paillaco basado en OpenStreetMap. El pin rojo marca Feinkost en la esquina de Av. Vicuña Mackenna con Gabriela Mistral; la Plaza de la República queda a unos 500 metros al poniente y la Ruta 5 Sur a unos 500 metros al oriente.">
-          <title>Feinkost · esquina Av. Vicuña Mackenna con Gabriela Mistral, Paillaco</title>
-          <desc>Mapa esquemático: Av. Vicuña Mackenna cruza el centro de poniente a oriente. Feinkost está marcado con un pin en el cruce con Gabriela Mistral. Al poniente queda la Plaza de la República y al oriente la Ruta 5 Sur.</desc>
-          <rect width="360" height="252" fill="#17120f"/>
-          <path d="M33.5 143.8 L34.6 142.8 L75.0 141.4 L76.5 141.9 L78.1 185.2 L35.1 186.7 Z" fill="#1f2c1b" stroke="#3f5c37" stroke-width="1.2"/>
-          <g fill="none" stroke="#3a312b" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M210.7 132.3 L210.8 136.4 L212.9 178.3 L213.1 180.8 L215.3 225.5 L215.4 227.4 L217.6 271.4 L217.8 274.9"/>
-          <path d="M-109.3 101.7 L-19.5 97.2 L27.8 94.9 L73.2 92.7 L118.8 90.4 L166.4 88.1 L168.1 88.0"/>
-          <path d="M166.5 39.9 L168.0 86.7 L168.2 91.1 L169.8 131.7 L169.6 134.5 L169.8 137.4 L169.8 140.1 L171.1 180.2 L171.2 182.7 L171.3 185.3 L172.7 227.3 L172.8 229.2"/>
-          <path d="M307.3 39.5 L312.8 124.7 L312.8 127.9"/>
-          <path d="M348.5 127.0 L348.4 123.5 L344.2 37.8"/>
-          <path d="M263.9 225.3 L261.3 225.4 L217.7 227.3 L215.4 227.4 L213.3 227.5 L196.8 228.2 L174.6 229.1 L172.8 229.2"/>
-          </g>
-          <g fill="none" stroke="#4b3f35" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M262.9 129.3 L262.8 126.5 L255.1 32.0"/>
-          <path d="M259.8 129.5 L259.9 132.0 L261.8 176.1 L262.0 180.4 L263.4 213.8 L264.0 227.4 L264.5 240.5 L265.7 269.2 L265.8 270.6"/>
-          <path d="M79.4 187.1 L81.8 187.0 L122.6 185.1 L124.8 185.0 L127.2 184.8 L169.4 182.8 L171.2 182.7 L173.0 182.6 L211.0 180.9 L213.1 180.8 L215.4 180.6 L258.9 178.6 L261.9 178.4 L263.4 178.4 L305.9 176.3 L308.1 176.2 L323.3 174.8"/>
-          </g>
-          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M77.2 139.9 L75.4 140.0 L34.2 141.9 L4.1 143.0 L-15.6 144.3 L-61.9 146.5" stroke="#6b5843" stroke-width="9.5"/>
-          <path d="M77.2 139.9 L120.7 137.1 L167.8 134.6 L208.4 132.4 L220.3 131.7 L256.3 129.7 L262.9 129.3 L306.8 128.0 L361.6 126.7 L384.0 126.1 L404.7 125.3 L463.7 123.2 L470.5 122.9" stroke="#6b5843" stroke-width="9.5"/>
-          <path d="M77.2 139.9 L120.7 137.1 L167.8 134.6 L208.4 132.4 L220.3 131.7 L256.3 129.7 L262.9 129.3 L306.8 128.0 L361.6 126.7 L384.0 126.1 L404.7 125.3 L463.7 123.2 L470.5 122.9" stroke="#a58a66" stroke-width="1.3" stroke-dasharray="6 7"/>
-          </g>
-          <text x="100.0" y="124.0" font-size="14" fill="#fff4e4" font-weight="800" text-anchor="middle" stroke="#17120f" stroke-width="3.6" stroke-linejoin="round" paint-order="stroke" >Av. Vicuña Mackenna</text>
-          <text x="255.0" y="72.0" font-size="13" fill="#e9ded2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 255.0 72.0)">Gabriela Mistral</text>
-          <text x="221.0" y="205.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 221.0 205.0)">Manuel Bulnes</text>
-          <text x="166.0" y="80.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 166.0 80.0)">Mac-Iver</text>
-          <text x="92.0" y="80.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >Manuel Rodríguez</text>
-          <text x="116.0" y="167.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >O'Higgins</text>
-          <text x="170.0" y="244.0" font-size="11.5" fill="#b3a698" font-weight="600" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >Los Carrera</text>
-          <text x="306.0" y="78.0" font-size="11.5" fill="#b3a698" font-weight="600" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 306.0 78.0)">Los Castaños</text>
-          <text x="340.0" y="78.0" font-size="11.5" fill="#b3a698" font-weight="600" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 340.0 78.0)">San Ramón</text>
-          <text x="57.5" y="158.0" font-size="9.5" fill="#b6d4a8" font-weight="800" text-anchor="middle" stroke="#1f2c1b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke" >Plaza</text>
-          <text x="57.5" y="169.0" font-size="9.5" fill="#b6d4a8" font-weight="800" text-anchor="middle" stroke="#1f2c1b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke" >de la</text>
-          <text x="57.5" y="180.0" font-size="9.5" fill="#b6d4a8" font-weight="800" text-anchor="middle" stroke="#1f2c1b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke" >República</text>
-          <text x="356.0" y="242.0" font-size="11" fill="#e0a0a0" font-weight="800" text-anchor="end" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >Ruta 5 Sur → 500 m</text>
-          <circle cx="272.3" cy="133.8" r="15" fill="#d31820" opacity=".18"/>
-          <path d="M272.3 133.8 C263.8 128.8 262.8 117.8 272.3 117.8 C281.8 117.8 280.8 128.8 272.3 133.8 Z" fill="#d31820" stroke="#ffc12e" stroke-width="2"/>
-          <circle cx="272.3" cy="123.3" r="3.4" fill="#fff4e4"/>
-          <path d="M276.3 136.8 L284 184" stroke="#ffc12e" stroke-width="1.2" stroke-dasharray="2 3" fill="none"/>
-          <g><rect x="274" y="184" width="76" height="24" rx="12" fill="#16120f" stroke="#ffc12e" stroke-width="1.3"/>
-          <text x="312.0" y="200.0" font-size="12" fill="#ffc12e" font-weight="900" text-anchor="middle" letter-spacing=".04em">FEINKOST</text></g>
-          <g transform="translate(345 18)"><circle r="10" fill="#16120f" stroke="#3b3129" stroke-width="1.1"/><path d="M0 -7.5 L3 3.4 L0 1.5 L-3 3.4 Z" fill="#ffc12e"/><text x="0" y="21" font-size="8" fill="#b8aa9d" font-weight="700" text-anchor="middle">N</text></g>
-          <g transform="translate(12 240)"><path d="M0 0 H42.3" stroke="#cfc2b4" stroke-width="1.8"/><path d="M0 -3 V3 M42.3 -3 V3" stroke="#cfc2b4" stroke-width="1.8"/><text x="21.1" y="-5" font-size="8.5" fill="#b8aa9d" font-weight="600" text-anchor="middle">100 m</text></g>
-          </svg>
+            <title>Feinkost · esquina Av. Vicuña Mackenna con Gabriela Mistral, Paillaco</title>
+            <desc>Mapa esquemático: Av. Vicuña Mackenna cruza el centro de poniente a oriente. Feinkost está marcado con un pin en el cruce con Gabriela Mistral. Al poniente queda la Plaza de la República y al oriente la Ruta 5 Sur.</desc>
+            <rect width="360" height="252" fill="#17120f"/>
+            <path d="M33.5 143.8 L34.6 142.8 L75.0 141.4 L76.5 141.9 L78.1 185.2 L35.1 186.7 Z" fill="#1f2c1b" stroke="#3f5c37" stroke-width="1.2"/>
+            <g fill="none" stroke="#3a312b" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M210.7 132.3 L210.8 136.4 L212.9 178.3 L213.1 180.8 L215.3 225.5 L215.4 227.4 L217.6 271.4 L217.8 274.9"/>
+            <path d="M-109.3 101.7 L-19.5 97.2 L27.8 94.9 L73.2 92.7 L118.8 90.4 L166.4 88.1 L168.1 88.0"/>
+            <path d="M166.5 39.9 L168.0 86.7 L168.2 91.1 L169.8 131.7 L169.6 134.5 L169.8 137.4 L169.8 140.1 L171.1 180.2 L171.2 182.7 L171.3 185.3 L172.7 227.3 L172.8 229.2"/>
+            <path d="M307.3 39.5 L312.8 124.7 L312.8 127.9"/>
+            <path d="M348.5 127.0 L348.4 123.5 L344.2 37.8"/>
+            <path d="M263.9 225.3 L261.3 225.4 L217.7 227.3 L215.4 227.4 L213.3 227.5 L196.8 228.2 L174.6 229.1 L172.8 229.2"/>
+            </g>
+            <g fill="none" stroke="#4b3f35" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M262.9 129.3 L262.8 126.5 L255.1 32.0"/>
+            <path d="M259.8 129.5 L259.9 132.0 L261.8 176.1 L262.0 180.4 L263.4 213.8 L264.0 227.4 L264.5 240.5 L265.7 269.2 L265.8 270.6"/>
+            <path d="M79.4 187.1 L81.8 187.0 L122.6 185.1 L124.8 185.0 L127.2 184.8 L169.4 182.8 L171.2 182.7 L173.0 182.6 L211.0 180.9 L213.1 180.8 L215.4 180.6 L258.9 178.6 L261.9 178.4 L263.4 178.4 L305.9 176.3 L308.1 176.2 L323.3 174.8"/>
+            </g>
+            <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M77.2 139.9 L75.4 140.0 L34.2 141.9 L4.1 143.0 L-15.6 144.3 L-61.9 146.5" stroke="#6b5843" stroke-width="9.5"/>
+            <path d="M77.2 139.9 L120.7 137.1 L167.8 134.6 L208.4 132.4 L220.3 131.7 L256.3 129.7 L262.9 129.3 L306.8 128.0 L361.6 126.7 L384.0 126.1 L404.7 125.3 L463.7 123.2 L470.5 122.9" stroke="#6b5843" stroke-width="9.5"/>
+            <path d="M77.2 139.9 L120.7 137.1 L167.8 134.6 L208.4 132.4 L220.3 131.7 L256.3 129.7 L262.9 129.3 L306.8 128.0 L361.6 126.7 L384.0 126.1 L404.7 125.3 L463.7 123.2 L470.5 122.9" stroke="#a58a66" stroke-width="1.3" stroke-dasharray="6 7"/>
+            </g>
+            <text x="100.0" y="124.0" font-size="14" fill="#fff4e4" font-weight="800" text-anchor="middle" stroke="#17120f" stroke-width="3.6" stroke-linejoin="round" paint-order="stroke" >Av. Vicuña Mackenna</text>
+            <text x="255.0" y="72.0" font-size="13" fill="#e9ded2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 255.0 72.0)">Gabriela Mistral</text>
+            <text x="221.0" y="205.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 221.0 205.0)">Manuel Bulnes</text>
+            <text x="166.0" y="80.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 166.0 80.0)">Mac-Iver</text>
+            <text x="92.0" y="80.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >Manuel Rodríguez</text>
+            <text x="116.0" y="167.0" font-size="12" fill="#cdbfb2" font-weight="700" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >O'Higgins</text>
+            <text x="170.0" y="244.0" font-size="11.5" fill="#b3a698" font-weight="600" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >Los Carrera</text>
+            <text x="306.0" y="78.0" font-size="11.5" fill="#b3a698" font-weight="600" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 306.0 78.0)">Los Castaños</text>
+            <text x="340.0" y="78.0" font-size="11.5" fill="#b3a698" font-weight="600" text-anchor="middle" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke"  transform="rotate(-90 340.0 78.0)">San Ramón</text>
+            <text x="57.5" y="158.0" font-size="9.5" fill="#b6d4a8" font-weight="800" text-anchor="middle" stroke="#1f2c1b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke" >Plaza</text>
+            <text x="57.5" y="169.0" font-size="9.5" fill="#b6d4a8" font-weight="800" text-anchor="middle" stroke="#1f2c1b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke" >de la</text>
+            <text x="57.5" y="180.0" font-size="9.5" fill="#b6d4a8" font-weight="800" text-anchor="middle" stroke="#1f2c1b" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke" >República</text>
+            <text x="356.0" y="242.0" font-size="11" fill="#e0a0a0" font-weight="800" text-anchor="end" stroke="#17120f" stroke-width="3.0" stroke-linejoin="round" paint-order="stroke" >Ruta 5 Sur → 500 m</text>
+            <circle cx="272.3" cy="133.8" r="15" fill="#d31820" opacity=".18"/>
+            <path d="M272.3 133.8 C263.8 128.8 262.8 117.8 272.3 117.8 C281.8 117.8 280.8 128.8 272.3 133.8 Z" fill="#d31820" stroke="#ffc12e" stroke-width="2"/>
+            <circle cx="272.3" cy="123.3" r="3.4" fill="#fff4e4"/>
+            <path d="M276.3 136.8 L284 184" stroke="#ffc12e" stroke-width="1.2" stroke-dasharray="2 3" fill="none"/>
+            <g><rect x="274" y="184" width="76" height="24" rx="12" fill="#16120f" stroke="#ffc12e" stroke-width="1.3"/>
+            <text x="312.0" y="200.0" font-size="12" fill="#ffc12e" font-weight="900" text-anchor="middle" letter-spacing=".04em">FEINKOST</text></g>
+            <g transform="translate(345 18)"><circle r="10" fill="#16120f" stroke="#3b3129" stroke-width="1.1"/><path d="M0 -7.5 L3 3.4 L0 1.5 L-3 3.4 Z" fill="#ffc12e"/><text x="0" y="21" font-size="8" fill="#b8aa9d" font-weight="700" text-anchor="middle">N</text></g>
+            <g transform="translate(12 240)"><path d="M0 0 H42.3" stroke="#cfc2b4" stroke-width="1.8"/><path d="M0 -3 V3 M42.3 -3 V3" stroke="#cfc2b4" stroke-width="1.8"/><text x="21.1" y="-5" font-size="8.5" fill="#b8aa9d" font-weight="600" text-anchor="middle">100 m</text></g>
+            </svg>
+          </div>
+          <div class="map-actions">
+            <a class="go" data-map-link target="_blank" rel="noopener noreferrer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+              Cómo llegar</a>
+            <a class="go go-waze" data-waze-link target="_blank" rel="noopener noreferrer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              Waze</a>
+          </div>
+          <p class="map-note"><span data-site="mapHint">Esquina en el centro de Paillaco</span> · Mapa esquemático con datos © OpenStreetMap (ODbL)</p>
         </div>
-        <div class="map-actions">
-          <a class="go" data-map-link target="_blank" rel="noopener noreferrer">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
-            Cómo llegar</a>
-          <a class="go go-waze" data-waze-link target="_blank" rel="noopener noreferrer">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            Waze</a>
-        </div>
-        <p class="map-note"><span data-site="mapHint">Esquina en el centro de Paillaco</span> · Mapa esquemático con datos © OpenStreetMap (ODbL)</p>
       </div>
     </div>
   </section>
@@ -221,19 +215,19 @@
   <section id="contacto" class="wrap" aria-labelledby="ct-t">
     <div class="section-head">
       <div>
-        <p class="kicker"><span class="art">03</span> Contacto</p>
+        <p class="kicker"><span class="idx">03</span> Contacto</p>
         <h2 id="ct-t">Escríbenos</h2>
       </div>
     </div>
     <div class="contact">
       <a class="c" data-wa-link target="_blank" rel="noopener noreferrer">
-        <small>WhatsApp</small><b data-site="waDisplay">+56 9 4906 3435</b><span>Pedidos y consultas</span>
+        <small>WhatsApp</small><b data-site="waDisplay">+56 9 4906 3435</b><span>Pedidos y consultas</span><i class="c-arr" aria-hidden="true">↗</i>
       </a>
       <a class="c" data-ig-link target="_blank" rel="noopener">
-        <small>Instagram</small><b data-site="instagramHandle">@feinkost_foodtruck</b><span>Novedades y promociones</span>
+        <small>Instagram</small><b data-site="instagramHandle">@feinkost_foodtruck</b><span>Novedades y promociones</span><i class="c-arr" aria-hidden="true">↗</i>
       </a>
       <a class="c" href="#ubicacion">
-        <small>Dirección</small><b data-site="street">Vicuña Mackenna 829</b><span data-site="localityLine">Paillaco, Los Ríos</span>
+        <small>Dirección</small><b data-site="street">Vicuña Mackenna 829</b><span data-site="localityLine">Paillaco, Los Ríos</span><i class="c-arr" aria-hidden="true">→</i>
       </a>
     </div>
   </section>
