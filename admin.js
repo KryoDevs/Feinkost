@@ -325,10 +325,81 @@ async function loadMenuAdmin() {
     $("#menuErr").hidden = true;
     const res = await api("/api/admin/menu");
     renderMenuAdmin(res.items || []);
+    loadMenuStatus();
   } catch (e) {
     const err = $("#menuErr");
     err.textContent = e.message;
     err.hidden = false;
+  }
+}
+
+/* ---------- Carta publicada: estado (deriva) y publicación ---------- */
+/** Pinta el estado de la carta: en sincronía con el sitio o con diferencias. */
+function renderMenuSync(st) {
+  const box = $("#menuSync");
+  const title = $("#menuSyncTitle");
+  const meta = $("#menuSyncMeta");
+  const publish = $("#menuPublish");
+  if (!box || !title || !meta) return;
+  const inSync = st && st.inSync !== false;
+  box.dataset.state = inSync ? "ok" : "drift";
+  title.textContent = inSync
+    ? "La carta publicada coincide con el sitio"
+    : "La carta publicada está desactualizada";
+  const c = (st && st.counts) || {};
+  const d = (st && st.drift) || {};
+  const sum = (name) => {
+    const x = d[name] || {};
+    const miss = (x.missing || []).length, extra = (x.extra || []).length, chg = (x.changed || []).length;
+    if (!miss && !extra && !chg) return "";
+    const bits = [];
+    if (miss) bits.push(`faltan ${miss}`);
+    if (extra) bits.push(`sobran ${extra}`);
+    if (chg) bits.push(`${chg} cambiados`);
+    return `${name}: ${bits.join(", ")}`;
+  };
+  const details = [sum("categories"), sum("items"), sum("options")].filter(Boolean);
+  const base = `${c.categories || 0} categorías · ${c.items || 0} platos · ${c.options || 0} opciones`;
+  meta.textContent = inSync
+    ? `${base} · todo al día`
+    : `${base}${details.length ? " · " + details.join("; ") : ""} · pulsa «Publicar carta»`;
+  if (publish) publish.disabled = inSync;
+}
+
+async function loadMenuStatus() {
+  try {
+    const st = await api("/api/admin/menu?check=1");
+    renderMenuSync(st);
+  } catch (e) {
+    const meta = $("#menuSyncMeta");
+    const box = $("#menuSync");
+    if (box) box.dataset.state = "error";
+    if (meta) meta.textContent = e.message || "No pudimos revisar la carta publicada.";
+  }
+}
+
+/** Publica la carta del sitio (CATS) en la base de datos. */
+async function publishMenuNow() {
+  const btn = $("#menuPublish");
+  const err = $("#menuErr");
+  if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.textContent = "Publicando…"; }
+  if (err) err.hidden = true;
+  try {
+    const res = await api("/api/admin/menu", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "sync" }),
+    });
+    const c = res.counts || {};
+    renderMenuSync({ inSync: true, counts: c, drift: {} });
+    const meta = $("#menuSyncMeta");
+    if (meta) meta.textContent = `Publicada: ${c.categories || 0} categorías · ${c.items || 0} platos · ${c.options || 0} opciones${res.changed ? "" : " (ya estaba al día)"}`;
+    await loadMenuAdmin();
+  } catch (e) {
+    if (err) { err.textContent = e.message || "No pudimos publicar la carta."; err.hidden = false; }
+    await loadMenuStatus();
+  } finally {
+    if (btn) { btn.removeAttribute("aria-busy"); btn.textContent = "Publicar carta"; }
   }
 }
 
@@ -683,6 +754,8 @@ function init() {
   $("#refresh").addEventListener("click", () => loadAll());
   $("#dailyRefresh")?.addEventListener("click", () => loadAll());
   $("#menuRefresh")?.addEventListener("click", () => loadMenuAdmin());
+  $("#menuCheck")?.addEventListener("click", () => { loadMenuAdmin(); });
+  $("#menuPublish")?.addEventListener("click", () => publishMenuNow());
 
   document.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => {
     filter = b.dataset.filter;

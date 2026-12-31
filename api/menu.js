@@ -3,7 +3,7 @@
  * Fuente de verdad: Postgres en Supabase (tablas menu_*). Si la BD falla,
  * responde el snapshot estático de app.js para que la carta nunca se caiga.
  */
-import { CATS } from "../app.js";
+import { CATS, catalogEtag } from "../app.js";
 import { pgGet, supaConfigured } from "../server/supabase.js";
 import { buildCatalog } from "../server/validate.js";
 
@@ -43,27 +43,46 @@ export async function listMenuItems() {
 }
 
 export async function fetch(request) {
-  if (request.method !== "GET") {
+  if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(JSON.stringify({ error: "method_not_allowed", message: "Usa GET." }), {
       status: 405,
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", Allow: "GET" },
     });
   }
   const { cats, source } = await loadCatalog();
-  return new Response(JSON.stringify({
+  const etag = catalogEtag(cats);
+  const inm = request.headers.get("if-none-match");
+  // 304: el cliente ya tiene esta versión exacta de la carta
+  if (inm && inm.split(",").map(x => x.trim()).includes(etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        "Cache-Control": CACHE_CONTROL,
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+  const body = request.method === "HEAD" ? null : JSON.stringify({
     ok: true,
     source,
     updatedAt: new Date().toISOString(),
     menu: cats,
-  }), {
+  });
+  return new Response(body, {
     status: 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+      "Cache-Control": CACHE_CONTROL,
+      ETag: etag,
       "X-Content-Type-Options": "nosniff",
     },
   });
 }
+
+/* La carta cambia con poca frecuencia y es igual para todos: se puede cachear
+ * un rato en el borde, pero el ETag hace que el navegador valide barato. */
+const CACHE_CONTROL = "public, max-age=30, stale-while-revalidate=300";
 
 // Forma alternativa documentada por Vercel (Web handler con objeto).
 export default { fetch };

@@ -22,6 +22,7 @@ export const RPC_ALLOWED = new Set([
   "get_metrics",
   "get_metrics_daily",
   "set_menu_availability",
+  "sync_menu_catalog",
 ]);
 
 /** Modo memoria (solo dev/tests): FEINKOST_MEMORY=1 emula Supabase localmente. */
@@ -65,6 +66,49 @@ export async function pgGet(path, { headers = {}, timeoutMs = 8000 } = {}) {
     clearTimeout(t);
   }
 }
+
+/**
+ * Escritura PostgREST (POST/PATCH/DELETE sobre una tabla). Devuelve el JSON de
+ * la respuesta (o null con Prefer: return=minimal). Lanza Error si no es 2xx.
+ */
+async function restWrite(method, path, body, { prefer = "" } = {}) {
+  if (memoryMode()) throw new Error("restWrite no está disponible en modo memoria");
+  const { url, key } = env();
+  if (!url || !key) throw new Error("Supabase no configurado");
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(`${url}/rest/v1/${path}`, {
+      method,
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(prefer ? { Prefer: prefer } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`PostgREST ${method} ${res.status}: ${text.slice(0, 300)}`);
+    return text ? JSON.parse(text) : null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Inserta una o varias filas. Devuelve las filas insertadas o null. */
+export const pgInsert = (table, rows, opts = {}) =>
+  restWrite("POST", table, rows, { prefer: "return=representation", ...opts });
+
+/** Actualiza filas con filtro PostgREST (p. ej. "menu_items?id=eq.r1"). */
+export const pgPatch = (path, fields, opts = {}) =>
+  restWrite("PATCH", path, fields, { prefer: "return=representation", ...opts });
+
+/** Borra filas con filtro PostgREST. */
+export const pgDelete = (path, opts = {}) =>
+  restWrite("DELETE", path, undefined, { prefer: "return=minimal", ...opts });
 
 /**
  * POST /rest/v1/rpc/<fn> (función SQL). Los errores de negocio se devuelven

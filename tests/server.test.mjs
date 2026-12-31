@@ -437,3 +437,86 @@ test("buildCatalog reconstruye la regla build desde menu_items (build_min/build_
   });
   assert.deepEqual(soloMin[0].items[0].build, { min: 2, max: 2 });
 });
+
+/* ===== Publicador de la carta: payload, deriva y preservación de agotados ===== */
+const { catalogPayload, diffCatalog, keepAvailability } = await import("../server/menu-sync.js");
+
+test("catalogPayload convierte CATS en filas de menu_* (incluida la regla build)", () => {
+  const p = catalogPayload(CATS);
+  assert.equal(p.categories.length, CATS.length);
+  assert.equal(p.items.length, CATS.flatMap(c => c.items).length);
+  assert.ok(p.options.length > 0);
+  const roll = p.items.find(i => i.id === "myroll");
+  assert.deepEqual([roll.build_min, roll.build_max], [2, 4]);
+  assert.equal(roll.category_key, "tal");
+  assert.equal(p.items.find(i => i.id === "r1").build_min, null);
+  // Opciones: las variantes y extras de cada ítem, con su kind
+  const rollOpts = p.options.filter(o => o.item_id === "myroll");
+  assert.ok(rollOpts.some(o => o.kind === "variant" && o.id === "frito"));
+  assert.ok(rollOpts.some(o => o.kind === "extra" && o.id === "salmon"));
+  // Sin ids duplicados dentro del mismo ítem (PK compuesta item_id+id)
+  for (const it of p.items){
+    const ids = p.options.filter(o => o.item_id === it.id).map(o => o.id);
+    assert.equal(new Set(ids).size, ids.length, `${it.id}: opciones repetidas`);
+  }
+});
+
+test("diffCatalog: en sincronía, faltantes, sobrantes y cambios", () => {
+  const payload = catalogPayload(CATS);
+  const db = {
+    categories: payload.categories.map(c => ({ ...c, updated_at: "x" })), // columnas extra no cuentan
+    items: payload.items.map(i => ({ ...i, updated_at: "x" })),
+    options: payload.options.map(o => ({ ...o })),
+  };
+  const clean = diffCatalog(db, payload);
+  assert.equal(clean.matches, true, JSON.stringify(clean).slice(0, 300));
+
+  // Falta un plato en la BD
+  const sinR1 = { ...db, items: db.items.filter(i => i.id !== "r1"), options: db.options.filter(o => o.item_id !== "r1") };
+  const d1 = diffCatalog(sinR1, payload);
+  assert.equal(d1.matches, false);
+  assert.deepEqual(d1.items.missing, ["r1"]);
+
+  // Sobra un plato en la BD
+  const conExtra = { ...db, items: [...db.items, { ...payload.items[0], id: "fantasma" }] };
+  const d2 = diffCatalog(conExtra, payload);
+  assert.equal(d2.matches, false);
+  assert.deepEqual(d2.items.extra, ["fantasma"]);
+
+  // Cambia un precio (precio distinto entre BD y CATS)
+  const conPrecioViejo = {
+    ...db,
+    items: db.items.map(i => (i.id === "r1" ? { ...i, price: 1 } : i)),
+  };
+  const d3 = diffCatalog(conPrecioViejo, payload);
+  assert.equal(d3.matches, false);
+  assert.deepEqual(d3.items.changed, ["r1"]);
+
+  // Opciones: la clave es (item_id, id) — el mismo id en otro ítem no choca
+  const sinUnaOpcion = { ...db, options: db.options.filter(o => !(o.item_id === "myroll" && o.id === "palta")) };
+  const d4 = diffCatalog(sinUnaOpcion, payload);
+  assert.equal(d4.matches, false);
+  assert.deepEqual(d4.options.missing, ["myroll::palta"]);
+  // y quitar la palta de myhandroll no se confunde con la de myroll
+  const d5 = diffCatalog(db, payload);
+  assert.equal(d5.options.missing.length, 0);
+});
+
+test("keepAvailability: publicar la carta no reactiva los platos agotados en el panel", () => {
+  const payload = catalogPayload(CATS);
+  const dbItems = payload.items.map(i => ({ ...i, available: i.id !== "r1" && i.id !== "myroll" ? true : false }));
+  dbItems.find(i => i.id === "r1").available = false;
+  dbItems.find(i => i.id === "myroll").available = false;
+  const kept = keepAvailability(payload, dbItems);
+  assert.equal(kept.items.find(i => i.id === "r1").available, false, "r1 sigue agotado");
+  assert.equal(kept.items.find(i => i.id === "myroll").available, false, "myroll sigue agotado");
+  assert.equal(kept.items.find(i => i.id === "r2").available, true, "el resto sigue disponible");
+  // El payload original no se muta
+  assert.equal(payload.items.find(i => i.id === "r1").available, true);
+  // Sin filas en la BD se devuelve tal cual
+  assert.equal(keepAvailability(payload, []).items.find(i => i.id === "r1").available, true);
+  // Si CATS marca algo como no disponible, se respeta (aunque la BD lo tenga disponible)
+  const withOff = { ...payload, items: payload.items.map(i => (i.id === "r5" ? { ...i, available: false } : i)) };
+  const allOn = payload.items.map(i => ({ ...i, available: true }));
+  assert.equal(keepAvailability(withOff, allOn).items.find(i => i.id === "r5").available, false);
+});

@@ -30,6 +30,18 @@ const menu = await call("GET", "/api/menu");
 ok(menu.status === 200 && menu.data?.ok, `GET /api/menu → ${menu.status} (${menu.data?.source})`);
 ok(Array.isArray(menu.data?.menu) && menu.data.menu.length >= 5, "menú con al menos 5 categorías");
 
+// La carta publicada en la BD debe coincidir con la del código (CATS): si hay
+// deriva, el sitio está sirviendo una carta vieja (p. ej. tras desplegar).
+// Solo se comprueba si hay token de admin (el endpoint es privado).
+if (process.env.ORDER_WEBHOOK_TOKEN) {
+  const chk = await call("GET", "/api/admin/menu?check=1", null, { "X-Admin-Token": process.env.ORDER_WEBHOOK_TOKEN });
+  ok(chk.status === 200 && chk.data?.ok, `deriva código↔BD → ${chk.status} (inSync=${chk.data?.inSync})`);
+  if (chk.status === 200 && chk.data) {
+    ok(chk.data.inSync === true,
+      `la carta de la BD coincide con CATS (BD: ${JSON.stringify(chk.data.dbCounts)} · código: ${JSON.stringify(chk.data.counts)})`);
+  }
+}
+
 const health = await call("GET", "/api/health");
 ok(health.status === 200 && health.data?.status === "ok", `GET /api/health → ${health.status}/${health.data?.status}`);
 

@@ -587,6 +587,14 @@ html:has(body.legal){scroll-padding-top:24px}
 .menu-admin-row[data-available="0"]{border-color:var(--red-2);background:var(--paper)}
 .menu-admin-row[data-available="0"] button{border-color:var(--red-2);color:var(--red-2);background:transparent}
 .menu-admin-row[data-available="0"] small{color:var(--red-2);font-weight:700}
+.menu-sync{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 14px;padding:13px 16px;border:2px solid var(--stroke);border-left:8px solid var(--green-text);border-radius:var(--r-sm);background:var(--paper-2)}
+.menu-sync[data-state="drift"]{border-left-color:var(--red-2);background:var(--paper)}
+.menu-sync[data-state="error"]{border-left-color:var(--faint)}
+.menu-sync-txt{min-width:0;flex:1}
+.menu-sync-txt b{display:block;font-size:.95rem;color:var(--ink)}
+.menu-sync-txt small{display:block;margin-top:2px}
+.menu-sync-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.menu-sync .cfg-add{padding:10px 18px;font-size:.8rem}
 
 /* Métricas por día (barras CSS, sin librerías) */
 .admin-daily{margin:8px 0 22px;padding:16px 18px;border:2px solid var(--stroke);border-radius:var(--r-sm);background:var(--paper-2)}

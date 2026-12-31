@@ -20,7 +20,7 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v12
+sw.js                      service worker (precache + offline básico), versión v13
 theme-init.js              aplica el tema claro/noche guardado antes del primer pintado (en el <head>)
 theme.js                   lógica del tema (botón sol/luna, theme-color, favicon) para la portada y el panel
 robots.txt, sitemap.xml    SEO técnico
@@ -38,7 +38,7 @@ api/                       Vercel Functions (firma Web: export fetch(request) �
   admin/orders.js          GET  /api/admin/orders    pedidos recientes (admin)
   admin/status.js          POST /api/admin/status    cambiar estado (admin)
   admin/metrics.js         GET  /api/admin/metrics   métricas JSON, ?daily=14 (serie por día) o ?format=prom
-  admin/menu.js            GET/POST /api/admin/menu  catálogo y disponibilidad en caliente
+  admin/menu.js            GET/POST /api/admin/menu  catálogo, disponibilidad y publicar la carta
   admin/feedback.js        GET/POST /api/admin/feedback  buzón de opiniones (admin)
 server/                    lógica compartida del backend (sin dependencias)
   validate.js              DTO, validación y recálculo de precios con el catálogo real (+ validateFeedback)
@@ -55,7 +55,7 @@ scripts/
   serve.mjs                servidor local: estáticos + /api (mismas cabeceras que producción)
   smoke-api.mjs            smoke HTTP de la API (local o producción)
   check-assets.mjs         verifica assets, manifest, sitemap, sw, legales, CSP
-  sync-menu.mjs            (opcional) vuelca CATS de app.js a SQL para sembrar la BD
+  sync-menu.mjs            publica CATS en la BD (--check, --force, --sql)
 .env.example               variables de entorno del backend (copiar a .env.local)
 LICENSE.md                 licencia de uso (un negocio; no incluye marca/fotos)
 GUIA_ADAPTACION.md         cómo reutilizar la plantilla en otro negocio
@@ -67,7 +67,7 @@ Requisito: **Node.js ≥ 20** (solo para los scripts; la página en sí no lo ne
 
 ```bash
 npm run serve       # → http://localhost:3000 (estáticos + /api; sin Supabase usa backend en memoria)
-npm test            # tests unitarios + integración de la API (157, sin red)
+npm test            # tests unitarios + integración de la API (173, sin red)
 npm run check       # verifica assets, manifest, sitemap, sw, legales, CSP y cabeceras
 npm run smoke:api   # smoke HTTP contra el servidor local (o: node scripts/smoke-api.mjs <url>)
 ```
@@ -155,6 +155,35 @@ Errores de pedido: `build_min` («Elige al menos 2 ingredientes…»),
   **Vaciar pedido** y envío deshabilitado si está vacío. Se guarda en
   `localStorage` bajo `feinkost.cart.v2` y **migra automáticamente** desde
   `feinkost.cart.v1`.
+
+### Publicar la carta (cómo llega a la web)
+
+El sitio no lee `CATS` directamente: **la carta vive en la base de datos** y el
+navegador la pide a `GET /api/menu`. Por eso, después de editar `CATS` hay que
+**publicarla**. Ahora es una sola operación (ya no se pega SQL a mano):
+
+| Cómo | Qué hace |
+|---|---|
+| Panel `/admin.html` → **Carta y disponibilidad** | Muestra si la carta publicada coincide con el sitio (`en sincronía` / `faltan N…`) y el botón **Publicar carta** la sube. |
+| `POST /api/admin/menu` con `{ "action": "sync" }` | Misma publicación desde automatización/CLI (cabecera `X-Admin-Token` o sesión Supabase). |
+| `GET /api/admin/menu?check=1` | Informe de deriva: `inSync` y listas `missing` / `extra` / `changed` por categorías, platos y opciones. |
+| `node scripts/sync-menu.mjs` | Publica desde la terminal con las credenciales de `.env.local` (`--check` solo revisa, `--force` reemplaza aunque coincida, `--sql` imprime el SQL de respaldo). |
+| `node scripts/sync-menu.mjs --sql` | Plan B sin red: SQL para pegar en Supabase → SQL Editor. |
+
+Detalles que importan:
+
+- La publicación usa la RPC transaccional **`sync_menu_catalog`** (todo o nada).
+  Si la RPC no está aplicada, cae a un reemplazo por PostgREST.
+- **No pisa los agotados del panel**: si marcaste un plato como agotado, publicar
+  la carta no lo vuelve a habilitar (`keepAvailability`).
+- **Anti-borrado**: la RPC se niega a reemplazar la carta si el catálogo nuevo
+  tiene menos de la mitad de platos que el actual (`would_shrink`); solo pasa
+  con `force: true`.
+- `GET /api/menu` responde con **`ETag`** y `304 Not Modified` (además de `HEAD`):
+  el navegador guarda la última carta en `localStorage` (`feinkost.menu.v1`) y
+  la revalida con `If-None-Match`; si no cambió no se repinta.
+- El **smoke de producción** (`scripts/smoke-api.mjs` con token) comprueba que
+  la carta de la BD coincide con la del código y falla si hay deriva.
 
 ### Datos del negocio: `SITE`
 
@@ -256,7 +285,8 @@ precios o disponibilidad en caliente: editar las tablas `menu_*` en Supabase
 | POST | `/api/admin/status` | admin | cambiar estado |
 | GET | `/api/admin/metrics` | admin | métricas (`?daily=14` serie por día; `?format=prom` para Prometheus) |
 | GET | `/api/admin/menu` | admin | platos con su disponibilidad (`{items:[{id,name,categoryKey,categoryName,price,available}]}`) |
-| POST | `/api/admin/menu` | admin | marcar agotado/disponible (`{id, available}` booleano real) |
+| GET | `/api/admin/menu?check=1` | admin | carta publicada vs. `CATS`: `inSync`, `counts`, `dbCounts`, `drift` |
+| POST | `/api/admin/menu` | admin | `{action:"sync", force?}` publica la carta; `{id, available}` marca agotado/disponible |
 | GET | `/api/admin/feedback` | admin | últimos mensajes del buzón (`?limit=`) |
 | POST | `/api/admin/feedback` | admin | marcar/desmarcar un mensaje como atendido (`{id, handled}`) |
 
@@ -383,7 +413,8 @@ Operación en el mostrador:
   `Ctrl/Cmd+P` imprime los pedidos visibles. También sirve para la impresora
   térmica de 80 mm (una columna).
 - **Menú: disponibilidad** en caliente: «Marcar agotado» / «Volver a
-  disponible» por plato (`POST /api/admin/menu`). La carta lo muestra como
+  disponible» por plato (`POST /api/admin/menu`), y **Publicar carta** sube la
+  carta del sitio (`CATS`) a la BD (ver «Publicar la carta»). La carta lo muestra como
   «Agotado» y `/api/orders` lo rechaza con `422 unavailable`.
 - **Últimos 14 días**: barras de ventas por día, top de platos más pedidos y
   ticket promedio (`GET /api/admin/metrics?daily=14`).
@@ -430,15 +461,16 @@ por `window_start` y poda de ventanas viejas dentro de `bump_rate_limit`) e
 `menu_availability_y_metricas_diarias` (RPC `set_menu_availability` y
 `get_metrics_daily`), `fix_items_doble_codificacion` (los pedidos se
 guardaban con `items` como string JSON: se repara lo existente y `create_order`
-desenvuelve un string JSON si llegara así) y `menu_build_rule`
-(`menu_items.build_min` / `build_max` para los armados «a tu gusto»).
+desenvuelve un string JSON si llegara así), `menu_build_rule`
+(`menu_items.build_min` / `build_max` para los armados «a tu gusto») y
+`sync_menu_catalog` (RPC transaccional para publicar la carta desde el panel).
 El SQL de todas ellas está versionado en `supabase/migrations/` (misma
 versión `YYYYMMDDHHMMSS` que la tabla de migraciones de Supabase).
 Los privilegios por defecto de tablas y secuencias también quedaron revocados
 para `anon`/`authenticated` (los objetos nuevos del rol `postgres`). El menú está
-sembrado (7 categorías, 26 platos, 49 opciones). Para re-sembrar tras editar
-`CATS`: `npm run sync:menu` imprime el SQL y se pega en el editor SQL de
-Supabase.
+sembrado (7 categorías, 26 platos, 49 opciones). Para publicar cambios de
+`CATS` usa el botón **Publicar carta** del panel (o `npm run sync:menu`);
+`npm run sync:menu -- --sql` sigue imprimiendo el SQL de respaldo.
 
 ## Legal y datos del negocio
 
@@ -532,11 +564,11 @@ Cómo funciona:
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v12`): precachea estilos, JS, logo,
+- **Service worker** (`sw.js`, versión `v13`): precachea estilos, JS, logo,
   iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
-    `sw.js` (p. ej. a `v12`).
+    `sw.js` (p. ej. a `v13`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).
@@ -579,7 +611,7 @@ Cómo funciona:
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 157:
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 173:
 frontend + tema + feedback + validación del backend + integración de las
 funciones `/api` con backend en memoria, sin red), el check de assets/CSP
 (`npm run check`) y el smoke HTTP de

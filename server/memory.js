@@ -19,7 +19,7 @@ export const mem = {
   counters: new Map(),
 };
 
-function seedMenu() {
+export function seedMenu() {
   if (mem.categories.length) return;
   CATS.forEach((c, ci) => {
     mem.categories.push({ key: c.k, name: c.n, position: ci, updated_at: new Date().toISOString() });
@@ -170,6 +170,45 @@ function memMetrics() {
   };
 }
 
+/**
+ * Reemplaza el catálogo en memoria con el que se publica (CATS).
+ * Misma semántica que la RPC sync_menu_catalog de Postgres.
+ */
+export function syncCatalog({ categories = [], items = [], options = [] } = {}) {
+  mem.categories = categories.map(c => ({
+    key: c.key, name: c.name, position: c.position ?? 0,
+    updated_at: new Date().toISOString(),
+  }));
+  mem.items = items.map(i => ({
+    id: i.id, category_key: i.category_key, name: i.name,
+    description: i.description || "", price: Number(i.price) || 0,
+    img: i.img || null, featured: !!i.featured, available: i.available !== false,
+    position: i.position ?? 0,
+    build_min: i.build_min ?? null, build_max: i.build_max ?? null,
+    updated_at: new Date().toISOString(),
+  }));
+  mem.options = options.map(o => ({
+    id: o.id, item_id: o.item_id, kind: o.kind, name: o.name,
+    price: Number(o.price) || 0, position: o.position ?? 0,
+  }));
+  return {
+    ok: true, changed: true,
+    categories: mem.categories.length, items: mem.items.length, options: mem.options.length,
+  };
+}
+
+/** Cambia campos escalares de un ítem ya publicado (patch de precio/nombre). */
+export function patchItem(id, fields = {}) {
+  seedMenu();
+  const it = mem.items.find(x => x.id === id);
+  if (!it) return { ok: false, error: "not_found" };
+  for (const k of ["name", "description", "price", "img", "featured", "available"]) {
+    if (k in fields) it[k] = fields[k];
+  }
+  it.updated_at = new Date().toISOString();
+  return { ok: true, id, item: { ...it } };
+}
+
 /** Emula las funciones SQL (create_order, update_order_status, bump_*). */
 export function memRpc(fn, body = {}) {
   switch (fn) {
@@ -265,6 +304,24 @@ export function memRpc(fn, body = {}) {
       it.available = body.p_available !== false;
       it.updated_at = new Date().toISOString();
       return { ok: true, id: it.id, available: it.available };
+    }
+    case "sync_menu_catalog": {
+      // Misma protección anti-borrado que la RPC de Postgres: si el catálogo
+      // nuevo trae menos de la mitad de platos que el actual, se niega salvo
+      // p_force = true.
+      seedMenu();
+      const incoming = Array.isArray(body.p_items) ? body.p_items : [];
+      if (mem.items.length > 0 && body.p_force !== true && incoming.length * 2 < mem.items.length) {
+        return {
+          ok: false, error: "would_shrink",
+          message: `El catálogo nuevo tiene ${incoming.length} platos y la carta actual ${mem.items.length}; usa force si es intencional.`,
+        };
+      }
+      return syncCatalog({
+        categories: body.p_categories || [],
+        items: incoming,
+        options: body.p_options || [],
+      });
     }
     case "prune_rate_limits":
       return null;
