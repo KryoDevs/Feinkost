@@ -31,10 +31,49 @@ npm run check    # verifica que no haya assets referenciados y faltantes
 
 ## Cómo actualizar el menú
 
-Editar el arreglo **`CATS`** en `app.js`: cada categoría tiene `k` (clave), `n`
-(nombre) e `items` con `id`, `n` (nombre), `p` (precio CLP), `d` (descripción)
-y opcionalmente `img` (nombre de archivo en `photos/`). Los precios se
-formatean como `$4.500` automáticamente.
+Editar el arreglo **`CATS`** en `app.js`. Cada categoría tiene `k` (clave) y
+`n` (nombre); cada ítem admite:
+
+| Campo | Uso |
+|---|---|
+| `id` | Identificador único (estable, no cambiarlo si ya está en pedidos) |
+| `n`, `d` | Nombre y descripción |
+| `p` | Precio base en CLP (se formatea como `$4.500`) |
+| `img` | Archivo en `photos/` (WebP) |
+| `featured: true` | Aparece en la pestaña **★ Destacados** |
+| `available: false` | Se muestra **Agotado** y no se puede pedir |
+| `variants` | `[{id,n,p}]` opción **obligatoria**; `p` es un **delta** sobre el precio base |
+| `extras` | `[{id,n,p}]` opciones **opcionales** acumulables |
+
+Ejemplo con variantes y extras (así está el Sushi Burger):
+
+```js
+{id:"sb1", img:"sushiburger.webp", n:"Sushi Burger", p:6900, featured:true,
+ d:"Base de queso Philadelphia, palta, cebollín y pimiento rojo.",
+ variants:[{id:"pollo-mechado",n:"Pollo mechado",p:0},
+           {id:"pollo-apanado",n:"Pollo apanado",p:0},
+           {id:"camaron",n:"Camarón",p:1000},
+           {id:"salmon",n:"Salmón ahumado o fresco",p:2000}],
+ extras:[{id:"cebollin",n:"Cebollín",p:500},{id:"pimiento",n:"Pimiento rojo",p:500},
+         {id:"pepino",n:"Pepino",p:500},{id:"palta",n:"Palta",p:700}]}
+```
+
+### Cómo funciona el menú en la página
+
+- **Buscador**: filtra en vivo por nombre, descripción, categoría, ingredientes,
+  variantes y extras (insensible a tildes y mayúsculas).
+- **Pestañas**: Todo · ★ Destacados · cada categoría; navegables con flechas,
+  Home y End.
+- **Categorías colapsables**: cada bloque se puede cerrar/abrir con su encabezado.
+- **Configurador**: si un ítem tiene `variants` o `extras`, "+ Agregar" abre un
+  modal para elegir opciones; el precio unitario se actualiza en vivo y se
+  agrega al carrito una línea por combinación (`sb1|camaron|palta`).
+- **Agotados**: `available:false` muestra el sello *Agotado*, atenúa la tarjeta
+  y bloquea el pedido.
+- **Carrito**: líneas con variante/extras visibles, total por línea, botón
+  **Vaciar pedido** y envío deshabilitado si está vacío. Se guarda en
+  `localStorage` bajo `feinkost.cart.v2` y **migra automáticamente** desde
+  `feinkost.cart.v1`.
 
 ### Datos del negocio: `SITE`
 
@@ -77,11 +116,11 @@ una) y `logo.png` es el logo definitivo (512×512). Para cambiarlas:
 
 ## Carrito
 
-El carrito se guarda en **`localStorage`** (clave `feinkost.cart.v1`), así que
+El carrito se guarda en **`localStorage`** (clave `feinkost.cart.v2`), así que
 un refresh no lo borra. Para limpiarlo desde la terminal:
 
 ```js
-localStorage.removeItem("feinkost.cart.v1")
+localStorage.removeItem("feinkost.cart.v2")
 ```
 
 ## Accesibilidad

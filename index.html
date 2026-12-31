@@ -76,8 +76,13 @@
       </div>
       <p>Elige lo que quieras y toca “Agregar”. Al terminar, envías el pedido por WhatsApp. Precios en pesos chilenos.</p>
     </div>
+    <div class="menu-tools">
+      <label class="sr" for="search">Buscar en el menú</label>
+      <input id="search" class="search" type="search" autocomplete="off"
+             placeholder="Buscar plato, ingrediente o variante…" aria-controls="menuList">
+    </div>
     <div class="tabs" id="tabs" role="tablist" aria-label="Categorías"></div>
-    <div id="menuList"></div>
+    <div id="menuList" aria-live="polite"></div>
 
     <div class="feature">
       <div>
@@ -160,9 +165,10 @@
 
 <div class="sticky-order" id="sticky"><button type="button" id="openCart2"><span>Ver mi pedido y enviar</span><span class="tot" id="barTotal">$0</span></button></div>
 <div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle">
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle" aria-hidden="true" inert>
   <div class="drawer-h"><h2 id="dtitle">Tu pedido</h2><button class="close" id="closeCart" type="button" aria-label="Cerrar">✕</button></div>
   <div id="lines"></div>
+  <div class="drawer-tools"><button type="button" class="linkbtn" id="clearCart">Vaciar pedido</button></div>
   <div class="sum"><span>Total</span><span id="total">$0</span></div>
   <label for="nm">Nombre</label>
   <input id="nm" placeholder="¿A nombre de quién?" autocomplete="name">
@@ -170,6 +176,15 @@
   <textarea id="nt" rows="2" placeholder="Sin cebolla, retiro en el carrito, etc."></textarea>
   <button class="send" id="send" type="button">Enviar pedido por WhatsApp</button>
 </aside>
+<div class="config" id="config" role="dialog" aria-modal="true" aria-labelledby="cfgTitle" aria-hidden="true">
+  <div class="config-card">
+    <div class="drawer-h">
+      <h2 class="sr">Configurar producto</h2>
+      <button class="close" id="cfgClose" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div id="configBody"></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script type="module" src="app.js"></script>

@@ -71,11 +71,11 @@ test("applyDelta no muta el carrito original", () => {
 });
 
 test("buildOrderMessage incluye líneas, total, nombre y notas", () => {
-  const cart = { r1: 2, sb1: 1 };
+  const cart = { r1: 2, "sb1|pollo-mechado|-": 1 };
   const msg = buildOrderMessage(cart, "Juan", "Sin cebolla");
   assert.match(msg, /Hola Feinkost! Quiero hacer este pedido/);
   assert.match(msg, /- 2× California Rolls \(\$9\.000\)/);
-  assert.match(msg, /- 1× Sushi Burger pollo mechado o apanado \(\$6\.900\)/);
+  assert.match(msg, /- 1× Sushi Burger · Pollo mechado \(\$6\.900\)/);
   assert.match(msg, /Total: \$15\.900/);
   assert.match(msg, /Nombre: Juan/);
   assert.match(msg, /Notas: Sin cebolla/);
@@ -181,4 +181,117 @@ test("cada ítem con foto apunta a un WebP real en photos/ (sin placeholders SVG
   assert.ok(files.every(f => f.endsWith(".webp")), "photos/ solo contiene .webp");
   assert.ok(existsSync(fileURLToPath(new URL("../logo.png", import.meta.url))), "logo.png existe");
   assert.ok(!existsSync(fileURLToPath(new URL("../logo.svg", import.meta.url))), "logo.svg eliminado");
+});
+
+/* ===== Fase 2: variantes, extras, claves de línea, filtros ===== */
+import {
+  findVariant, findExtra, cartKey, parseCartKey, unitPrice, lineLabel, resolveLine,
+  canOrder, normalize, filterMenu, countResults, isAvailable, isFeatured, hasSoldOut,
+  migrateCart, categoryOf,
+} from "../app.js";
+
+test("cartKey / parseCartKey: simple, variante, extras ordenados", () => {
+  assert.equal(cartKey("r1", null, []), "r1");
+  assert.equal(cartKey("sb1", "pollo-apanado", []), "sb1|pollo-apanado|-");
+  assert.equal(cartKey("sb1", "camaron", ["palta", "cebollin"]), "sb1|camaron|cebollin,palta");
+  assert.deepEqual(parseCartKey("r1"), { id: "r1", variant: null, extras: [] });
+  assert.deepEqual(parseCartKey("sb1|camaron|cebollin,palta"),
+    { id: "sb1", variant: "camaron", extras: ["cebollin", "palta"] });
+});
+
+test("unitPrice suma variante y extras", () => {
+  const sb = findItem("sb1"); // base 6900
+  assert.equal(unitPrice(sb, "pollo-mechado", []), 6900);
+  assert.equal(unitPrice(sb, "camaron", []), 7900);
+  assert.equal(unitPrice(sb, "salmon", []), 8900);
+  assert.equal(unitPrice(sb, "camaron", ["palta"]), 8600);
+  assert.equal(unitPrice(sb, "camaron", ["palta", "cebollin", "pepino"]), 9600);
+  // extras desconocidos se ignoran
+  assert.equal(unitPrice(sb, "camaron", ["no-existe"]), 7900);
+});
+
+test("lineLabel arma la etiqueta legible", () => {
+  assert.equal(lineLabel("r1"), "California Rolls");
+  assert.equal(lineLabel("sb1|pollo-apanado|-"), "Sushi Burger · Pollo apanado");
+  assert.equal(lineLabel("sb1|camaron|cebollin,palta"), "Sushi Burger · Camarón · + Cebollín, Palta");
+  assert.equal(lineLabel("no-existe"), null);
+});
+
+test("canOrder valida variante obligatoria, agotados e inexistentes", () => {
+  assert.equal(canOrder("r1"), true);
+  assert.equal(canOrder("sb1|pollo-mechado|-"), true);
+  assert.equal(canOrder("sb1"), false, "sushi burger exige variante");
+  assert.equal(canOrder("sb1|variante-falsa|-"), false);
+  assert.equal(canOrder("fantasma"), false);
+  const fakeCat = [{k:"x", n:"X", items:[{id:"ag", n:"Agotado", p:1000, available:false}]}];
+  assert.equal(isAvailable(fakeCat[0].items[0]), false);
+  assert.equal(canOrder("ag"), false, "agotado sin dependencia de fakeCat no es pedible");
+});
+
+test("computeTotals con variantes y extras", () => {
+  const cart = { "sb1|salmon|palta": 2, "pp1|grande|-": 1, r1: 1 };
+  // (8900+700)*2 + (3000+2000) + 4500 = 19200 + 5000 + 4500
+  const { n, t } = computeTotals(cart);
+  assert.equal(n, 4);
+  assert.equal(t, 28700);
+});
+
+test("buildOrderMessage detalla variante y extras por línea", () => {
+  const msg = buildOrderMessage({ "sb1|camaron|cebollin,palta": 1 }, "", "");
+  assert.match(msg, /- 1× Sushi Burger · Camarón · \+ Cebollín, Palta \(\$9\.100\)/);
+  assert.match(msg, /Total: \$9\.100/);
+});
+
+test("migrateCart convierte v1 y asigna la primera variante a ítems con opciones", () => {
+  const out = migrateCart({ r1: 2, sb1: 1, no_existe: 5, hr4: -1 });
+  assert.equal(out.r1, 2);
+  assert.equal(out["sb1|pollo-mechado|-"], 1, "toma la primera variante por defecto");
+  assert.equal(Object.keys(out).length, 2);
+});
+
+test("normalize quita tildes y filterMenu busca por nombre, descripción y variantes", () => {
+  assert.equal(normalize("Salmón Ahumado"), "salmon ahumado");
+  const porNombre = filterMenu(CATS, { query: "sakura" });
+  assert.equal(countResults(porNombre), 1);
+  assert.equal(porNombre[0].items[0].id, "r6");
+  const porIngrediente = filterMenu(CATS, { query: "camaron" });
+  assert.ok(countResults(porIngrediente) >= 2, "camarón aparece en varios platos");
+  const porExtra = filterMenu(CATS, { query: "palta" });
+  assert.ok(countResults(porExtra) >= 2);
+  const porVariante = filterMenu(CATS, { query: "apanado" });
+  assert.ok(porVariante.some(g => g.items.some(i => i.id === "sb1")));
+  const vacio = filterMenu(CATS, { query: "zzzz" });
+  assert.equal(countResults(vacio), 0);
+});
+
+test("filterMenu respeta categoría y destacados", () => {
+  const soloRolls = filterMenu(CATS, { cat: "rolls" });
+  assert.equal(soloRolls.length, 1);
+  assert.equal(soloRolls[0].k, "rolls");
+  const destacados = filterMenu(CATS, { cat: "destacados", featuredOnly: true });
+  const ids = destacados.flatMap(g => g.items.map(i => i.id));
+  assert.ok(ids.includes("sb1"));
+  assert.ok(ids.includes("hr2"));
+  assert.ok(ids.includes("r6"));
+  assert.ok(ids.every(id => isFeatured(findItem(id))));
+  assert.equal(hasSoldOut(), false, "ningún ítem viene agotado por defecto");
+});
+
+test("categoryOf y resolveLine devuelven null para claves inválidas", () => {
+  assert.equal(categoryOf("rolls").n, "Rolls especiales");
+  assert.equal(categoryOf("nope"), null);
+  assert.equal(resolveLine("nope"), null);
+  const r = resolveLine("sb1|camaron|palta");
+  assert.equal(r.unit, 8600);
+  assert.equal(r.variantName, "Camarón");
+  assert.deepEqual(r.extraNames, ["Palta"]);
+  assert.equal(r.available, true);
+});
+
+test("findVariant / findExtra toleran ítems sin opciones", () => {
+  const r1 = findItem("r1");
+  assert.equal(findVariant(r1, "x"), null);
+  assert.equal(findExtra(r1, "x"), null);
+  assert.equal(findVariant(findItem("sb1"), "camaron").p, 1000);
+  assert.equal(findExtra(findItem("pp1"), "salsa-blanca").p, 1500);
 });
