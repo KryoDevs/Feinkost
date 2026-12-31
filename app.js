@@ -82,7 +82,7 @@ export function buildJsonLd(site = SITE){
     description: site.description,
     telephone: `+${site.wa}`,
     url: site.siteUrl,
-    image: `${site.siteUrl}/logo.svg`,
+    image: `${site.siteUrl}/logo.png`,
     servesCuisine: site.cuisine,
     priceRange: site.priceRange,
     hasMenu: `${site.siteUrl}/#menu`,
@@ -107,26 +107,26 @@ export function buildJsonLd(site = SITE){
 /* ===== Datos del menú (única fuente de verdad) ===== */
 export const CATS = [
   {k:"rolls", n:"Rolls especiales", items:[
-    {id:"r1",img:"california.svg",n:"California Rolls",p:4500,d:"Palta, pepino, sésamo y kanikama. 10 cortes."},
-    {id:"r2",img:"futomaki.svg",n:"Futomaki Rolls",p:6000,d:"Queso Philadelphia, pepino, camarón, atún, kanikama y palta. 10 cortes."},
-    {id:"r3",img:"kaito.svg",n:"Kaito Rolls",p:5500,d:"Queso Philadelphia, atún, palta y pepino. 10 cortes."},
-    {id:"r4",img:"avocado.svg",n:"Avocado Rolls",p:5500,d:"Lechuga, palta, pepino y pollo apanado. 10 cortes."},
-    {id:"r5",img:"kuliichi.svg",n:"Kuliichi Rolls (roll frito)",p:5500,d:"Queso Philadelphia, camarón, pepino, palta y salsa tampico. 10 cortes."},
-    {id:"r6",img:"sakura.svg",n:"Sakura Rolls",p:7400,d:"Salmón, queso Philadelphia, palta y pepino. 10 cortes."},
-    {id:"r7",img:"golden.svg",n:"Futomaki Golden (roll frito)",p:6400,d:"Queso Philadelphia, pepino, camarón, atún, palta y kanikama. 10 cortes."}]},
+    {id:"r1",img:"california.webp",n:"California Rolls",p:4500,d:"Palta, pepino, sésamo y kanikama. 10 cortes."},
+    {id:"r2",img:"futomaki.webp",n:"Futomaki Rolls",p:6000,d:"Queso Philadelphia, pepino, camarón, atún, kanikama y palta. 10 cortes."},
+    {id:"r3",img:"kaito.webp",n:"Kaito Rolls",p:5500,d:"Queso Philadelphia, atún, palta y pepino. 10 cortes."},
+    {id:"r4",img:"avocado.webp",n:"Avocado Rolls",p:5500,d:"Lechuga, palta, pepino y pollo apanado. 10 cortes."},
+    {id:"r5",img:"kuliichi.webp",n:"Kuliichi Rolls (roll frito)",p:5500,d:"Queso Philadelphia, camarón, pepino, palta y salsa tampico. 10 cortes."},
+    {id:"r6",img:"sakura.webp",n:"Sakura Rolls",p:7400,d:"Salmón, queso Philadelphia, palta y pepino. 10 cortes."},
+    {id:"r7",img:"golden.webp",n:"Futomaki Golden (roll frito)",p:6400,d:"Queso Philadelphia, pepino, camarón, atún, palta y kanikama. 10 cortes."}]},
   {k:"hr", n:"Handrolls y onigiris", items:[
-    {id:"hr1",img:"handroll-queso.svg",n:"Handroll normal",p:3700,d:"Relleno con palta y queso, envuelto en panko dorado."},
-    {id:"hr2",img:"handrolls.svg",n:"Handroll XL",p:6900,d:"Tamaño XL, relleno con palta y queso, envuelto en panko dorado."},
-    {id:"hr3",n:"Handroll de kilo",p:9900,d:"Nuestro handroll más grande, para compartir."},
-    {id:"hr4",img:"onigiri.svg",n:"Onigiri",p:1000,d:"Arroz con relleno de pollo y queso Philadelphia, con alga nori."},
-    {id:"hr5",img:"kimbap.svg",n:"Kimbap",p:3500,d:"Rollo coreano con arroz y verduras frescas."}]},
+    {id:"hr1",img:"handroll-queso.webp",n:"Handroll normal",p:3700,d:"Relleno con palta y queso, envuelto en panko dorado."},
+    {id:"hr2",img:"handrolls.webp",n:"Handroll XL",p:6900,d:"Tamaño XL, relleno con palta y queso, envuelto en panko dorado."},
+    {id:"hr3",img:"handroll-kilo.webp",n:"Handroll de kilo",p:9900,d:"Nuestro handroll más grande, para compartir."},
+    {id:"hr4",img:"onigiri.webp",n:"Onigiri",p:1000,d:"Arroz con relleno de pollo y queso Philadelphia, con alga nori."},
+    {id:"hr5",img:"kimbap.webp",n:"Kimbap",p:3500,d:"Rollo coreano con arroz y verduras frescas."}]},
   {k:"sb", n:"Sushi Burger", items:[
-    {id:"sb1",img:"sushiburger.svg",n:"Sushi Burger pollo mechado o apanado",p:6900,d:"Base de queso Philadelphia, palta, cebollín y pimiento rojo. Incluye porción pequeña de papas fritas."},
+    {id:"sb1",img:"sushiburger.webp",n:"Sushi Burger pollo mechado o apanado",p:6900,d:"Base de queso Philadelphia, palta, cebollín y pimiento rojo. Incluye porción pequeña de papas fritas."},
     {id:"sb2",n:"Sushi Burger camarón",p:7900,d:"Base de queso Philadelphia, palta, cebollín y pimiento rojo. Incluye porción pequeña de papas fritas."},
     {id:"sb3",n:"Sushi Burger salmón ahumado o fresco",p:8900,d:"Base de queso Philadelphia, palta, cebollín y pimiento rojo. Incluye porción pequeña de papas fritas."}]},
   {k:"ram", n:"Ramen y pollo", items:[
-    {id:"rm1",img:"ramen.svg",n:"Ramen pollo",p:6900,d:"Caldo intenso, pollo crujiente, huevo, hongos y nori."},
-    {id:"rm2",img:"pollopicante.svg",n:"Pollo picante",p:3800,d:"Pollo bañado en salsa picante coreana, con sésamo y cebollín."}]},
+    {id:"rm1",img:"ramen.webp",n:"Ramen pollo",p:6900,d:"Caldo intenso, pollo crujiente, huevo, hongos y nori."},
+    {id:"rm2",img:"pollopicante.webp",n:"Pollo picante",p:3800,d:"Pollo bañado en salsa picante coreana, con sésamo y cebollín."}]},
   {k:"pap", n:"Papitas fritas", items:[
     {id:"pp1",n:"Papitas fritas",p:3000,d:"Porción de papitas fritas. Consulta por el tamaño."},
     {id:"pp2",n:"Salchipapa",p:4000,d:"Papas fritas con salchicha."},
@@ -134,9 +134,9 @@ export const CATS = [
     {id:"pp4",n:"2 a 3 alitas + papitas",p:5000,d:"Alitas con papas fritas."},
     {id:"pp5",n:"6 alitas + papitas",p:10000,d:"Seis alitas con papas fritas."}]},
   {k:"dob", n:"Dobladitas", items:[
-    {id:"db1",n:"Dobladita queso pollo",p:2500,d:"Queso derretido con pollo desmenuzado."},
-    {id:"db2",n:"Dobladita jamón queso",p:2000,d:"Jamón y queso fundido."},
-    {id:"db3",n:"Dobladita churrasco queso",p:3000,d:"Churrasco y queso fundido."}]}
+    {id:"db1",img:"dobladita-queso-pollo.webp",n:"Dobladita queso pollo",p:2500,d:"Queso derretido con pollo desmenuzado."},
+    {id:"db2",img:"dobladita-jamon-queso.webp",n:"Dobladita jamón queso",p:2000,d:"Jamón y queso fundido."},
+    {id:"db3",img:"dobladita-churrasco.webp",n:"Dobladita churrasco queso",p:3000,d:"Churrasco y queso fundido."}]}
 ];
 export const ALL = CATS.flatMap(c => c.items.map(i => ({...i, cat:c.n})));
 
@@ -359,6 +359,10 @@ function renderSiteInfo(){
   document.querySelectorAll("[data-wa-link]").forEach(a => a.setAttribute("href", waUrl()));
   document.querySelectorAll("[data-map-link]").forEach(a => a.setAttribute("href", mapsUrl()));
   document.querySelectorAll("[data-ig-link]").forEach(a => a.setAttribute("href", SITE.instagram));
+
+  // og:image / twitter:image absolutas (redes sociales exigen URL completa)
+  document.querySelectorAll('[data-og-image]').forEach(el =>
+    el.setAttribute("content", `${SITE.siteUrl}/logo.png`));
 
   // JSON-LD generado desde SITE (el bloque estático del HTML se descarta)
   const ld = document.getElementById("ld");

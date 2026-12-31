@@ -18,7 +18,9 @@ const MIME = {
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".webp": "image/webp",
   ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
   ".jpg": "image/jpeg",
   ".ico": "image/x-icon",
   ".json": "application/json",
@@ -35,7 +37,9 @@ createServer(async (req, res) => {
   }
   try {
     const data = await readFile(file);
-    res.writeHead(200, { "Content-Type": MIME[extname(file)] || "application/octet-stream" });
+    const ext = extname(file);
+    const cache = ext === ".html" ? "no-cache" : "public, max-age=300";
+    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": cache });
     res.end(data);
   } catch {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("404 — No encontrado");

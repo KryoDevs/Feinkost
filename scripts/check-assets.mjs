@@ -44,6 +44,10 @@ const app = readFileSync(join(root, "app.js"), "utf8");
 for (const m of app.matchAll(/img:\s*"([^"]+)"/g)) {
   const r = `photos/${m[1]}`;
   if (!existsSync(join(root, r))) problems.push(`app.js → ${r} (no existe)`);
+  if (r.endsWith(".svg")) problems.push(`app.js → ${r} (placeholder SVG: reemplazar por foto real)`);
+}
+if (existsSync(join(root, "photos")) && existsSync(join(root, "logo.svg"))) {
+  problems.push("logo.svg (viejo placeholder: el logo real es logo.png)");
 }
 
 if (problems.length) {

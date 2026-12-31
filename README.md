@@ -10,8 +10,8 @@ sin build step — HTML, CSS y un módulo ES de lógica.
 index.html                 markup (sin CSS ni script inline)
 styles.css                 todos los estilos
 app.js                     configuración (SITE), lógica: menú, carrito, drawer, WhatsApp
-photos/                    imágenes de los platos (placeholders SVG por ahora)
-logo.svg                   logo / favicon
+photos/                    fotos reales de los platos (WebP optimizado)
+logo.png                   logo / favicon / og:image (PNG 512×512)
 tests/app.test.mjs         tests unitarios (node:test, sin dependencias)
 scripts/
   serve.mjs                servidor statico local
@@ -55,21 +55,25 @@ rellena al cargar:
 | `data-wa-link`, `data-map-link`, `data-ig-link` | `href` de WhatsApp, Google Maps e Instagram |
 
 El **JSON-LD** (`<script id="ld">`) también se genera desde `SITE` con
-`buildJsonLd()`, así que cambiar el teléfono, la dirección o los horarios en
-`SITE` actualiza a la vez los textos, los enlaces y los datos estructurados.
+`buildJsonLd()`, y `renderSiteInfo()` actualiza las `og:image`/`twitter:image`
+a URL absoluta (`https://feinkost.vercel.app/logo.png`). Así, cambiar el
+teléfono, la dirección o los horarios en `SITE` actualiza a la vez los textos,
+los enlaces y los datos estructurados.
 Los textos que quedan en `index.html` son solo respaldo para cuando no hay
 JavaScript. `npm test` verifica que no haya datos duplicados.
 
 ## Cómo cambiar las fotos
 
-Los `photos/*.svg` son **placeholders generados** (`npm` no, solo
-`node scripts/generate-placeholders.mjs`). Para subir fotos reales:
+Las fotos de `photos/` son **reales** (WebP, ~800 px de ancho, < 65 KB cada
+una) y `logo.png` es el logo definitivo (512×512). Para cambiarlas:
 
-1. Reemplazar los archivos en `photos/` por las fotos reales (manteniendo el
-   mismo nombre, p. ej. `california.jpg` → `california.svg` o cualquier
-   formato que sirva en `<img>`).
-2. Si cambias nombres, actualizar `img` en `CATS`.
-3. `npm run check` verifica que todo lo referenciado exista.
+1. Reemplazar el archivo en `photos/` manteniendo el mismo nombre
+   (`california.webp`, `sushiburger.webp`, etc.), o cambiar el nombre y
+   actualizar `img` en `CATS` (`app.js`).
+2. El logo es `logo.png`; si lo reemplazas, intenta mantener 512×512 PNG
+   para favicon, header, hero y `og:image`.
+3. `npm run check` falla si falta un asset o si queda algún placeholder
+   `photos/*.svg`.
 
 ## Carrito
 

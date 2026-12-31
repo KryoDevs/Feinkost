@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Foto de sakura">
-  <rect width="800" height="600" fill="hsl(287 32% 22%)"/>
-  <circle cx="400" cy="250" r="120" fill="rgba(255,255,255,.06)"/>
-  <text x="400" y="270" text-anchor="middle" font-family="system-ui, sans-serif" font-size="34" font-weight="700" fill="#fff4e4" opacity=".92">sakura</text>
-  <text x="400" y="560" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" fill="#fff4e4" opacity=".55">Photo placeholder — reemplace con foto real</text>
-</svg>

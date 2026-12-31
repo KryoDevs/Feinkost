@@ -164,3 +164,21 @@ test("index.html no duplica datos del negocio (usa marcadores data-site)", async
   assert.doesNotMatch(html, /<style>/);
   assert.doesNotMatch(html, /style="/);
 });
+
+test("cada ítem con foto apunta a un WebP real en photos/ (sin placeholders SVG)", async () => {
+  const { existsSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const dir = fileURLToPath(new URL("../photos/", import.meta.url));
+  const conFoto = ALL.filter(it => it.img);
+  assert.ok(conFoto.length >= 17, `esperaba ≥17 platos con foto, hay ${conFoto.length}`);
+  for (const it of conFoto) {
+    assert.match(it.img, /\.webp$/, `${it.id} debe usar .webp`);
+    assert.ok(existsSync(dir + it.img), `falta photos/${it.img}`);
+  }
+  // Todos los archivos de photos/ son webp y no queda ningún .svg
+  const { readdirSync } = await import("node:fs");
+  const files = readdirSync(dir);
+  assert.ok(files.every(f => f.endsWith(".webp")), "photos/ solo contiene .webp");
+  assert.ok(existsSync(fileURLToPath(new URL("../logo.png", import.meta.url))), "logo.png existe");
+  assert.ok(!existsSync(fileURLToPath(new URL("../logo.svg", import.meta.url))), "logo.svg eliminado");
+});
