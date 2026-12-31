@@ -176,6 +176,7 @@ export const siteStrings = (site = SITE) => ({
   localeLine: localeLine(site),
   payment: site.payment,
   pickupNote: site.pickupNote,
+  cuisine: site.cuisine,
   mapHint: `${address(site)} · esquina con Gabriela Mistral`,
   footerLine: `${site.name} · ${fullLocality(site)}`,
 });
