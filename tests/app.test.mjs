@@ -1195,6 +1195,14 @@ test("vercel.json: server/ y api/*.js no se sirven como estáticos (redirects 40
   }
 });
 
+test("vercel.json fija la región de las funciones junto a la BD (gru1 = sa-east-1), una sola", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const v = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  assert.deepEqual(v.regions, ["gru1"], "las funciones deben correr en São Paulo, junto a Supabase (sa-east-1)");
+  // En Hobby solo se permite una región; una lista vacía o dos regiones fallan el deploy
+  assert.equal(v.regions.length, 1);
+});
+
 test("serve.mjs bloquea server/ y api/*.js como en producción (paridad)", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");

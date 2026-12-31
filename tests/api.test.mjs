@@ -91,6 +91,7 @@ test("POST /api/orders crea el pedido con total recalculado en el servidor", asy
 });
 
 test("POST /api/orders es idempotente con el mismo clientToken", async () => {
+  const before = (await call(adminMetrics, "/api/admin/metrics", { headers: ADMIN })).data.counters.orders_created;
   const r = await call(orders, "/api/orders", {
     method: "POST", headers: { "x-forwarded-for": "203.0.113.8" },
     body: { items: [{ key: "r1", qty: 2 }, { key: "sb1|camaron|palta", qty: 1 }], name: "Test", clientToken: token },
@@ -98,6 +99,9 @@ test("POST /api/orders es idempotente con el mismo clientToken", async () => {
   assert.equal(r.status, 200);
   assert.equal(r.data.idempotent, true);
   assert.equal(r.data.id, createdId);
+  // La RPC deduplica en la BD (ON CONFLICT): el reintento no crea ni cuenta otro pedido
+  const after = (await call(adminMetrics, "/api/admin/metrics", { headers: ADMIN })).data.counters.orders_created;
+  assert.equal(after, before, "un reintento idempotente no incrementa orders_created");
 });
 
 test("POST /api/orders rechaza payloads inválidos sin tocar la BD", async () => {

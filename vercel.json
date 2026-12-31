@@ -1,6 +1,7 @@
 {
   "buildCommand": "echo 'Feinkost: estático + funciones /api'",
   "outputDirectory": ".",
+  "regions": ["gru1"],
   "functions": {
     "api/**/*.js": {
       "maxDuration": 10

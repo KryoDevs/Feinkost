@@ -27,10 +27,17 @@ export async function fetch(request) {
     const probe = async fn => {
       try { await fn(); return true; } catch { return false; }
     };
-    checks.db = (await probe(() => pgGet("menu_items?select=id&limit=1", { timeoutMs: 2500 }))) ? "ok" : "error";
-    checks.feedback = (await probe(() => pgGet("feedback?select=id&limit=1", { timeoutMs: 2500 }))) ? "ok" : "error";
-    // La RPC de agregados del panel (get_metrics) debe existir y responder
-    checks.metrics = (await probe(() => pgRpc("get_metrics", {}, { timeoutMs: 2500 }))) ? "ok" : "error";
+    // En paralelo: las tres consultas son independientes y así la latencia
+    // total es la de la más lenta, no la suma de las tres.
+    const [dbOk, feedbackOk, metricsOk] = await Promise.all([
+      probe(() => pgGet("menu_items?select=id&limit=1", { timeoutMs: 2500 })),
+      probe(() => pgGet("feedback?select=id&limit=1", { timeoutMs: 2500 })),
+      // La RPC de agregados del panel (get_metrics) debe existir y responder
+      probe(() => pgRpc("get_metrics", {}, { timeoutMs: 2500 })),
+    ]);
+    checks.db = dbOk ? "ok" : "error";
+    checks.feedback = feedbackOk ? "ok" : "error";
+    checks.metrics = metricsOk ? "ok" : "error";
     checks.dbLatencyMs = Date.now() - started;
   }
   const healthy = checks.api === "ok" && checks.menuSnapshot === "ok" && checks.db !== "error";
