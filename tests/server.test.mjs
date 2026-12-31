@@ -141,10 +141,16 @@ test("timingSafeEqual compara sin romper por longitud", () => {
 
 test("todos los ítems de ALL se pueden validar contra el catálogo (smoke de coherencia)", () => {
   for (const it of ALL) {
-    const key = it.variants && it.variants.length ? `${it.id}|${it.variants[0].id}|-` : it.id;
+    const hasVariant = !!(it.variants && it.variants.length);
+    const v = hasVariant ? it.variants[0] : null;
+    // Los armados «a tu gusto» exigen ingredientes: se eligen los primeros `min`
+    const ing = it.build ? it.extras.slice(0, it.build.min) : [];
+    const parts = [it.id, v ? v.id : "-", ing.length ? ing.map(e => e.id).join(",") : "-"];
+    const key = parts.join("|");
     const r = validateOrder({ items: [{ key, qty: 1 }] }, CATS);
     assert.equal(r.ok, true, `falla ${key}: ${r.message}`);
-    assert.equal(r.order.total, it.p + (it.variants?.[0]?.p || 0));
+    const expect = it.p + (v?.p || 0) + ing.reduce((a, e) => a + (e.p || 0), 0);
+    assert.equal(r.order.total, expect, `total de ${key}`);
   }
 });
 
@@ -350,4 +356,84 @@ test("create_order se llama con el array real de líneas (no JSON.stringify)", a
   const src = await readFile(new URL("../api/orders.js", import.meta.url), "utf8");
   assert.match(src, /p_items: order\.lines,/);
   assert.doesNotMatch(src, /JSON\.stringify\(order\.lines\)/);
+});
+
+/* ===== Armados «a tu gusto»: regla de ingredientes en el servidor ===== */
+import { validateOrder as vOrder } from "../server/validate.js";
+
+const keyBuild = (id, n = 2) => {
+  const it = ALL.find(i => i.id === id);
+  return `${id}|${it.variants[0].id}|${it.extras.slice(0, n).map(e => e.id).join(",")}`;
+};
+
+test("validateOrder acepta un armado con ingredientes dentro del rango y cobra cada uno", () => {
+  const r = findInCatalog(CATS, "myroll").item;
+  const k = "myroll|frito|salmon,palta";
+  const res = vOrder({ items: [{ key: k, qty: 1 }] }, CATS);
+  assert.equal(res.ok, true, res.message);
+  const line = res.order.lines[0];
+  assert.equal(line.unitPrice, r.p + 1000 + 2000 + 700);
+  assert.equal(line.total ?? line.subtotal, line.unitPrice);
+  assert.equal(line.label, "Arma tu roll · Frito en panko · Salmón, Palta");
+  assert.deepEqual(line.extras.map(e => e.id).sort(), ["palta", "salmon"]);
+});
+
+test("validateOrder rechaza armados con menos ingredientes que el mínimo", () => {
+  const res = vOrder({ items: [{ key: "myroll|clasico|-", qty: 1 }] }, CATS);
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "build_min");
+  assert.match(res.message, /al menos 2 ingredientes/);
+  // Un solo ingrediente tampoco pasa
+  const one = vOrder({ items: [{ key: "myroll|clasico|palta", qty: 1 }] }, CATS);
+  assert.equal(one.ok, false);
+  assert.equal(one.error, "build_min");
+});
+
+test("validateOrder rechaza armados con más ingredientes que el máximo", () => {
+  const key = keyBuild("myhandroll", 4); // el máximo del handroll es 3
+  const res = vOrder({ items: [{ key, qty: 1 }] }, CATS);
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "build_max");
+  assert.match(res.message, /como máximo 3 ingredientes/);
+});
+
+test("validateOrder ignora ingredientes duplicados y no deja pasar desconocidos", () => {
+  const dup = vOrder({ items: [{ key: "myroll|clasico|palta,palta", qty: 1 }] }, CATS);
+  assert.equal(dup.ok, false, "el duplicado no completa el mínimo");
+  assert.equal(dup.error, "build_min");
+  const good = vOrder({ items: [{ key: "myroll|clasico|palta,queso,palta", qty: 1 }] }, CATS);
+  assert.equal(good.ok, true, good.message);
+  assert.deepEqual(good.order.lines[0].extras.map(e => e.id).sort(), ["palta", "queso"]);
+  const bad = vOrder({ items: [{ key: "myroll|clasico|palta,queso,inventado", qty: 1 }] }, CATS);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error, "invalid_extra");
+  // El sushi no admite el salmón entre sus ingredientes
+  const sushi = vOrder({ items: [{ key: "mysushi|pollo-mechado|salmon,palta", qty: 1 }] }, CATS);
+  assert.equal(sushi.ok, false);
+  assert.equal(sushi.error, "invalid_extra");
+});
+
+test("buildCatalog reconstruye la regla build desde menu_items (build_min/build_max)", () => {
+  const categories = [{ key: "tal", name: "Arma el tuyo", position: 0 }];
+  const items = [
+    { id: "myroll", category_key: "tal", name: "Arma tu roll", description: "", price: 3900, build_min: 2, build_max: 4 },
+    { id: "r9", category_key: "tal", name: "Normal", description: "", price: 1000, build_min: null, build_max: null },
+  ];
+  const options = [
+    { id: "clasico", item_id: "myroll", kind: "variant", name: "Clásico", price: 0, position: 0 },
+    { id: "salmon", item_id: "myroll", kind: "extra", name: "Salmón", price: 2000, position: 1 },
+    { id: "palta", item_id: "myroll", kind: "extra", name: "Palta", price: 700, position: 2 },
+  ];
+  const cats = buildCatalog({ categories, items, options });
+  const roll = cats[0].items.find(i => i.id === "myroll");
+  assert.deepEqual(roll.build, { min: 2, max: 4 });
+  assert.equal(roll.extras.length, 2);
+  assert.equal(roll.variants.length, 1);
+  const normal = cats[0].items.find(i => i.id === "r9");
+  assert.equal(normal.build, undefined);
+  // Si falta build_max se usa el mínimo como tope
+  const soloMin = buildCatalog({
+    categories, items: [{ ...items[0], build_max: null }], options,
+  });
+  assert.deepEqual(soloMin[0].items[0].build, { min: 2, max: 2 });
 });

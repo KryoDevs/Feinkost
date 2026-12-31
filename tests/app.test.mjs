@@ -428,7 +428,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v11"/);
+  assert.match(sw, /const VERSION = "v12"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -1067,7 +1067,7 @@ test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la 
   assert.match(adminJs, /import \{ setupTheme \} from "\.\/theme\.js"/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/theme-init.js"') && sw.includes('"/theme.js"'), "sw precachea el tema");
-  assert.match(sw, /const VERSION = "v11"/);
+  assert.match(sw, /const VERSION = "v12"/);
 });
 
 test("feedback: validación del cliente coherente con el servidor", async () => {
@@ -1356,7 +1356,7 @@ test("app.js: seguimiento persistente, chip de estado y sondeo en vivo", async (
   assert.match(app, /addEventListener\("visibilitychange", \(\) => \{\s*\n\s*if \(document\.hidden\) return;/);
 });
 
-test("sw.js precachea order-state.js (v11) y styles.css: chip del pedido", async () => {
+test("sw.js precachea order-state.js (v12) y styles.css: chip del pedido", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/order-state.js"'), "sw precachea order-state.js");
@@ -1442,4 +1442,116 @@ test("styles.css: panel imprimible, disponibilidad y barras sin estilos inline",
   const printIdx = css.indexOf("@media print{");
   assert.ok(printIdx > css.indexOf(':root[data-theme="dark"]{'), "print después de los temas");
   assert.equal(css.slice(printIdx).includes("#fff"), false, "print usa tokens, no #fff");
+});
+
+/* ===== «Arma el tuyo»: roll / handroll / sushi con ingredientes a elección ===== */
+import {
+  isBuild, minPrice, buildCount, buildOk, buildHint, buildCountLabel,
+} from "../app.js";
+
+test("«Arma el tuyo»: 3 armados con regla de ingredientes y precios válidos", () => {
+  const tal = CATS.find(c => c.k === "tal");
+  assert.ok(tal, "existe la categoría tal");
+  assert.equal(tal.n, "Arma el tuyo");
+  assert.deepEqual(tal.items.map(i => i.id), ["myroll", "myhandroll", "mysushi"]);
+  for (const it of tal.items){
+    assert.equal(isBuild(it), true, `${it.id} es armable`);
+    assert.ok(Number.isInteger(it.build.min) && it.build.min >= 1);
+    assert.ok(Number.isInteger(it.build.max) && it.build.max >= it.build.min);
+    assert.ok(it.variants.length >= 1, `${it.id} tiene variantes`);
+    assert.ok(it.extras.length >= it.build.max, `${it.id} tiene ingredientes suficientes para el máximo`);
+    assert.ok(it.extras.every(e => e.id && e.n && e.p >= 0));
+    // ids únicos entre ingredientes y variantes del mismo ítem
+    assert.equal(new Set(it.extras.map(e => e.id)).size, it.extras.length);
+    assert.equal(new Set(it.variants.map(v => v.id)).size, it.variants.length);
+  }
+  // Un ítem cualquiera del resto del menú no es armable
+  assert.equal(isBuild(findItem("r1")), false);
+  assert.equal(isBuild(null), false);
+});
+
+test("minPrice: base + variante más barata + ingredientes más baratos que el mínimo exige", () => {
+  const r = findItem("myroll");
+  // 3900 base + 0 (clásico) + 300 + 300 (pepino, lechuga) = 4500
+  assert.equal(minPrice(r), 4500);
+  const h = findItem("myhandroll");
+  // 2900 base + 0 (normal) + 300 + 300 = 3500
+  assert.equal(minPrice(h), 3500);
+  const s = findItem("mysushi");
+  // 5900 base + 0 (pollo mechado) + 300 + 300 = 6500
+  assert.equal(minPrice(s), 6500);
+  // Los ítems normales devuelven su precio base
+  assert.equal(minPrice(findItem("r1")), findItem("r1").p);
+});
+
+test("regla de ingredientes: canOrder exige entre min y max (ni menos ni más)", () => {
+  const r = findItem("myroll"); // 2–4 ingredientes, variante obligatoria
+  assert.equal(canOrder("myroll|clasico|-"), false, "sin ingredientes no se puede pedir");
+  assert.equal(canOrder("myroll|clasico|palta"), false, "1 ingrediente < mínimo 2");
+  assert.equal(canOrder("myroll|clasico|palta,queso"), true, "2 ingredientes = mínimo");
+  assert.equal(canOrder("myroll|clasico|palta,queso,salmon,atun"), true, "4 ingredientes = máximo");
+  assert.equal(canOrder("myroll|clasico|palta,queso,salmon,atun,kanikama"), false, "5 ingredientes > máximo 4");
+  // Variante obligatoria y válida
+  assert.equal(canOrder("myroll|-|palta,queso"), false, "sin variante no se puede pedir");
+  assert.equal(canOrder("myroll|inventada|palta,queso"), false, "variante inventada");
+  // Ingredientes desconocidos no cuentan ni rompen
+  assert.equal(canOrder("myroll|clasico|inventado,queso"), false, "solo 1 ingrediente real");
+  assert.equal(canOrder("myroll|clasico|inventado,palta,queso"), true, "2 ingredientes reales");
+  // Duplicados en la clave cuentan una sola vez
+  assert.equal(canOrder("myroll|clasico|palta,palta"), false, "duplicado no cuenta doble");
+  // Handroll: 2–3
+  assert.equal(canOrder("myhandroll|normal|palta"), false);
+  assert.equal(canOrder("myhandroll|normal|palta,queso"), true);
+  assert.equal(canOrder("myhandroll|normal|palta,queso,atun"), true);
+  assert.equal(canOrder("myhandroll|normal|palta,queso,atun,kanikama"), false);
+  // Sushi: 2–4 y solo ingredientes de su catálogo
+  assert.equal(canOrder("mysushi|pollo-mechado|palta,queso"), true);
+  assert.equal(canOrder("mysushi|pollo-mechado|salmon,palta"), false, "salmón no está entre los ingredientes del sushi");
+  // Un ítem normal conserva su comportamiento
+  assert.equal(canOrder("r1"), true);
+  assert.equal(canOrder("r1|-|palta,queso"), true, "extras libres sin tope");
+});
+
+test("precio y etiqueta de un armado: base + variante + ingredientes (sin '+' en el texto)", () => {
+  const k = cartKey("myroll", "frito", ["queso", "salmon"]);
+  assert.equal(k, "myroll|frito|queso,salmon");
+  const r = findItem("myroll");
+  assert.equal(unitPrice(r, "frito", ["queso", "salmon"]), 3900 + 1000 + 500 + 2000);
+  assert.equal(lineLabel(k), "Arma tu roll · Frito en panko · Queso Philadelphia, Salmón");
+  const line = resolveLine(k);
+  assert.equal(line.isBuild, true);
+  assert.equal(line.unit, 7400);
+  // Un ítem normal mantiene el prefijo "+"
+  assert.match(lineLabel(cartKey("sb1", "camaron", ["palta"])), /\+ Palta/);
+});
+
+test("buildCount / buildOk / buildHint / buildCountLabel describen el rango", () => {
+  const r = findItem("myroll");
+  assert.equal(buildCount(r, ["palta", "queso", "inventado"]), 2);
+  assert.equal(buildOk(r, ["palta"]), false);
+  assert.equal(buildOk(r, ["palta", "queso"]), true);
+  assert.equal(buildOk(r, ["palta", "queso", "salmon", "atun", "kanikama"]), false);
+  assert.match(buildHint(r, ["palta"]), /Elige 1 ingrediente más \(mínimo 2\)/);
+  assert.match(buildHint(r, ["palta", "queso"]), /2 de 4 ingredientes · mínimo 2/);
+  assert.match(buildHint(r, ["palta", "queso", "salmon", "atun", "kanikama"]), /Máximo 4 ingredientes/);
+  assert.equal(buildHint(findItem("r1"), []), "", "un ítem normal no tiene pista");
+  assert.match(buildCountLabel(r.build, 0), /Elige 2 más · mínimo 2, máximo 4/);
+  assert.match(buildCountLabel(r.build, 2), /2 de 4 · mínimo 2/);
+  assert.match(buildCountLabel(r.build, 4), /4 de 4 · máximo alcanzado/);
+});
+
+test("el carrito suma armados repetidos por línea y los totales cuadran", () => {
+  const cart = { "myroll|frito|palta,queso,salmon": 2, "myhandroll|normal|atun,kanikama": 1 };
+  const t = computeTotals(cart);
+  // roll: 3900+1000+700+500+2000 = 8100 ×2 = 16200; handroll: 2900+0+1000+500 = 4400
+  assert.equal(t.n, 3);
+  assert.equal(t.t, 16200 + 4400);
+  const msg = buildOrderMessage(cart);
+  assert.match(msg, /2× Arma tu roll · Frito en panko · Palta, Queso Philadelphia, Salmón/);
+  assert.match(msg, /1× Arma tu handroll · Normal · Atún, Kanikama/);
+  assert.match(msg, /Total: \$20\.600/);
+  // Dos armados distintos del mismo ítem son líneas separadas
+  const other = { ...cart, "myroll|clasico|pepino,lechuga": 1 };
+  assert.equal(computeTotals(other).n, 4);
+  assert.equal(computeTotals(other).t, 16200 + 4400 + 4500);
 });

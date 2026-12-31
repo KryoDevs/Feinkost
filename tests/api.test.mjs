@@ -21,6 +21,7 @@ const { fetch: adminMetrics } = await import("../api/admin/metrics.js");
 const { fetch: feedback } = await import("../api/feedback.js");
 const { fetch: adminFeedback } = await import("../api/admin/feedback.js");
 const { fetch: adminMenu } = await import("../api/admin/menu.js");
+const { CATS } = await import("../app.js");
 
 const call = async (handler, path, { method = "GET", body, headers = {} } = {}) => {
   const init = { method, headers: { ...headers } };
@@ -53,10 +54,23 @@ test("GET /api/menu devuelve el catálogo desde la BD (memoria)", async () => {
   assert.equal(r.status, 200);
   assert.equal(r.data.ok, true);
   assert.equal(r.data.source, "db");
-  assert.equal(r.data.menu.length, 6);
+  assert.equal(r.data.menu.length, CATS.length);
+  assert.equal(r.data.menu.length, 7);
   const sb = r.data.menu.flatMap(c => c.items).find(i => i.id === "sb1");
   assert.equal(sb.variants.length, 4);
   assert.equal(sb.extras.length, 4);
+  // «Arma el tuyo» viaja desde la BD con su regla de ingredientes
+  const tal = r.data.menu.find(c => c.k === "tal");
+  assert.ok(tal, "falta la categoría tal");
+  assert.deepEqual(tal.items.map(i => i.id), ["myroll", "myhandroll", "mysushi"]);
+  for (const it of tal.items){
+    assert.ok(it.build && it.build.min > 0 && it.build.max >= it.build.min, `${it.id} sin regla build`);
+    assert.equal(it.extras.length >= it.build.max, true, `${it.id}: faltan ingredientes para elegir`);
+    assert.ok(it.variants.length >= 1, `${it.id} sin variantes`);
+  }
+  // Un ítem normal no gana la regla build
+  const r1 = r.data.menu.flatMap(c => c.items).find(i => i.id === "r1");
+  assert.equal(r1.build, undefined);
 });
 
 test("GET /api/menu rechaza métodos no permitidos", async () => {
@@ -566,4 +580,35 @@ test("POST /api/orders guarda items como ARRAY (sin doble codificación)", async
   assert.ok(row, "el pedido aparece en el panel");
   assert.equal(row.items.length, 1);
   assert.equal(row.items[0].label, "Kimbap");
+});
+
+/* ===== «Arma el tuyo»: la regla de ingredientes viaja de la BD al pedido ===== */
+test("POST /api/orders rechaza un armado sin los ingredientes mínimos (422 build_min)", async () => {
+  const r = await call(orders, "/api/orders", {
+    method: "POST", headers: { ...IP },
+    body: { items: [{ key: "myroll|clasico|-", qty: 1 }] },
+  });
+  assert.equal(r.status, 422);
+  assert.equal(r.data.error, "build_min");
+  assert.match(r.data.message, /al menos 2 ingredientes/);
+});
+
+test("POST /api/orders rechaza un armado con demasiados ingredientes (422 build_max)", async () => {
+  const r = await call(orders, "/api/orders", {
+    method: "POST", headers: { ...IP },
+    body: { items: [{ key: "myhandroll|normal|salmon,camaron,atun,kanikama,palta", qty: 1 }] },
+  });
+  assert.equal(r.status, 422);
+  assert.equal(r.data.error, "build_max");
+});
+
+test("POST /api/orders acepta un armado válido y recalcula el total con sus ingredientes", async () => {
+  const r = await call(orders, "/api/orders", {
+    method: "POST", headers: { ...IP },
+    body: { items: [{ key: "myroll|frito|salmon,palta", qty: 1 }], name: "Armado", clientToken: "armado-token-0001" },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  // 3900 + 1000 (frito) + 2000 (salmón) + 700 (palta) = 7600
+  assert.equal(r.data.total, 7600);
+  assert.equal(r.data.shortCode.length, 6);
 });

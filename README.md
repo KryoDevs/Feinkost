@@ -20,7 +20,7 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v11
+sw.js                      service worker (precache + offline básico), versión v12
 theme-init.js              aplica el tema claro/noche guardado antes del primer pintado (en el <head>)
 theme.js                   lógica del tema (botón sol/luna, theme-color, favicon) para la portada y el panel
 robots.txt, sitemap.xml    SEO técnico
@@ -67,7 +67,7 @@ Requisito: **Node.js ≥ 20** (solo para los scripts; la página en sí no lo ne
 
 ```bash
 npm run serve       # → http://localhost:3000 (estáticos + /api; sin Supabase usa backend en memoria)
-npm test            # tests unitarios + integración de la API (143, sin red)
+npm test            # tests unitarios + integración de la API (157, sin red)
 npm run check       # verifica assets, manifest, sitemap, sw, legales, CSP y cabeceras
 npm run smoke:api   # smoke HTTP contra el servidor local (o: node scripts/smoke-api.mjs <url>)
 ```
@@ -87,6 +87,7 @@ Editar el arreglo **`CATS`** en `app.js`. Cada categoría tiene `k` (clave) y
 | `available: false` | Se muestra **Agotado** y no se puede pedir |
 | `variants` | `[{id,n,p}]` opción **obligatoria**; `p` es un **delta** sobre el precio base |
 | `extras` | `[{id,n,p}]` opciones **opcionales** acumulables |
+| `build` | `{min,max}` armado «a tu gusto»: hay que elegir entre `min` y `max` **ingredientes** de `extras` (obligatorio, se valida en cliente y servidor) |
 
 Ejemplo con variantes y extras (así está el Sushi Burger):
 
@@ -100,6 +101,43 @@ Ejemplo con variantes y extras (así está el Sushi Burger):
  extras:[{id:"cebollin",n:"Cebollín",p:500},{id:"pimiento",n:"Pimiento rojo",p:500},
          {id:"pepino",n:"Pepino",p:500},{id:"palta",n:"Palta",p:700}]}
 ```
+
+### Armados «a tu gusto» (Arma el tuyo)
+
+La categoría **Arma el tuyo** (`k:"tal"`) trae tres armados: **Arma tu roll**
+(`myroll`), **Arma tu handroll** (`myhandroll`) y **Arma tu sushi** (`mysushi`).
+Cada uno es un ítem normal que además lleva `build:{min,max}`: los `extras` son
+los **ingredientes a elegir** y hay que marcar entre `min` y `max`.
+
+```js
+{id:"myroll", img:"california.webp", n:"Arma tu roll", p:3900,
+ d:"10 cortes a tu gusto: elige la preparación y de 2 a 4 ingredientes.",
+ build:{min:2, max:4},
+ variants:[{id:"clasico",n:"Clásico (arroz y nori)",p:0},{id:"frito",n:"Frito en panko",p:1000}],
+ extras:[{id:"salmon",n:"Salmón",p:2000},{id:"queso",n:"Queso Philadelphia",p:500}, /* … */]}
+```
+
+Reglas que aplican cliente y servidor (`server/validate.js`):
+
+- La **variante** sigue siendo obligatoria (preparación en el roll, tamaño en el
+  handroll, proteína en el sushi).
+- Los **ingredientes** son la selección múltiple: `build.min` ≤ marcados ≤
+  `build.max`. Duplicados en la clave cuentan una vez; un ingrediente que no
+  está en el catálogo del ítem se rechaza (`invalid_extra`).
+- El **precio** es `p + variante + ingredientes`; la tarjeta muestra «Desde»
+  el mínimo posible (`minPrice`).
+- En el configurador el contador va en vivo (`2 de 4 · mínimo 2`), el botón de
+  agregar queda deshabilitado hasta cumplir el rango y, al llegar al máximo,
+  los ingredientes sin marcar se bloquean.
+- La línea del carrito se lee `Arma tu roll · Frito en panko · Salmón, Palta`
+  (sin el prefijo `+`, que sí usan los extras de los demás ítems).
+- En la BD la regla vive en `menu_items.build_min` / `build_max`
+  (migración `20261231230000_menu_build_rule.sql`); `buildCatalog` la devuelve
+  como `build:{min,max}` en `/api/menu` y `validateOrder` la exige con
+  `build_min` / `build_max` (HTTP 422).
+
+Errores de pedido: `build_min` («Elige al menos 2 ingredientes…»),
+`build_max` («Elige como máximo 4 ingredientes…»).
 
 ### Cómo funciona el menú en la página
 
@@ -390,14 +428,15 @@ por `window_start` y poda de ventanas viejas dentro de `bump_rate_limit`) e
 `INSERT ... ON CONFLICT`, validación de estado en `update_order_status` y
 `search_path = public, pg_temp` en todas las funciones),
 `menu_availability_y_metricas_diarias` (RPC `set_menu_availability` y
-`get_metrics_daily`) y `fix_items_doble_codificacion` (los pedidos se
+`get_metrics_daily`), `fix_items_doble_codificacion` (los pedidos se
 guardaban con `items` como string JSON: se repara lo existente y `create_order`
-desenvuelve un string JSON si llegara así).
+desenvuelve un string JSON si llegara así) y `menu_build_rule`
+(`menu_items.build_min` / `build_max` para los armados «a tu gusto»).
 El SQL de todas ellas está versionado en `supabase/migrations/` (misma
 versión `YYYYMMDDHHMMSS` que la tabla de migraciones de Supabase).
 Los privilegios por defecto de tablas y secuencias también quedaron revocados
 para `anon`/`authenticated` (los objetos nuevos del rol `postgres`). El menú está
-sembrado (6 categorías, 23 platos, 7 opciones). Para re-sembrar tras editar
+sembrado (7 categorías, 26 platos, 49 opciones). Para re-sembrar tras editar
 `CATS`: `npm run sync:menu` imprime el SQL y se pega en el editor SQL de
 Supabase.
 
@@ -493,11 +532,11 @@ Cómo funciona:
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v11`): precachea estilos, JS, logo,
+- **Service worker** (`sw.js`, versión `v12`): precachea estilos, JS, logo,
   iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
-    `sw.js` (p. ej. a `v11`).
+    `sw.js` (p. ej. a `v12`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).
@@ -540,7 +579,7 @@ Cómo funciona:
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 143:
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 157:
 frontend + tema + feedback + validación del backend + integración de las
 funciones `/api` con backend en memoria, sin red), el check de assets/CSP
 (`npm run check`) y el smoke HTTP de
