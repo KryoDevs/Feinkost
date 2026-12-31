@@ -65,7 +65,7 @@ Requisito: **Node.js ≥ 20** (solo para los scripts; la página en sí no lo ne
 
 ```bash
 npm run serve       # → http://localhost:3000 (estáticos + /api; sin Supabase usa backend en memoria)
-npm test            # tests unitarios + integración de la API (75, sin red)
+npm test            # tests unitarios + integración de la API (122, sin red)
 npm run check       # verifica assets, manifest, sitemap, sw, legales, CSP y cabeceras
 npm run smoke:api   # smoke HTTP contra el servidor local (o: node scripts/smoke-api.mjs <url>)
 ```
@@ -243,12 +243,34 @@ envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
 - **RLS activo** en todas las tablas y `revoke` para `anon`/`authenticated`:
   el navegador nunca lee ni escribe la BD directamente; solo la API con la
   `service_role` key (variable de entorno de Vercel, nunca en el cliente).
+- **RPC cerradas**: las 10 funciones `SECURITY DEFINER` de `public` tienen
+  `EXECUTE` revocado para `PUBLIC`, `anon` y `authenticated` (solo
+  `service_role`), `search_path` fijo y los privilegios por defecto ajustados
+  para que las funciones futuras no nazcan abiertas
+  (migración `security_hardening_rpc`).
+- **Registro público desactivado** en Supabase Auth (`disable_signup: true`,
+  solo cuentas creadas desde el panel) y la sesión del panel vive en
+  `sessionStorage` (caduca al cerrar la pestaña), no en `localStorage`.
+- **Cuerpos acotados**: la API lee como máximo 16 KB (4 KB en el panel) y el
+  limitador de tasa corre antes de parsear JSON (`413 payload_too_large`).
+- **`.vercelignore`**: `tests/`, `scripts/`, `.github/`, `*.md` y `.env*` no
+  se suben al despliegue, así que no quedan públicos en el dominio.
+  `package.json` sí se sube a propósito: Vercel lo lee para saber que el
+  proyecto es ESM (`"type": "module"`); sin él compila las funciones a
+  CommonJS. `scripts/serve.mjs` imita el mismo bloqueo en local (404).
+- **Enlaces de salto en todas las páginas** (`index`, legales y panel) hacia un
+  `<main tabindex="-1">`, para que el foco se mueva de verdad al saltar.
+- **`robots.txt`** excluye `/admin.html` además de su `noindex`.
+- **Métricas agregadas en SQL** (`get_metrics`): `/api/admin/metrics` no
+  trae las filas de `orders`/`feedback` en cada consulta.
 - **Precios y total siempre en el servidor**: cualquier `price`/`total` que
   mande el cliente se ignora (hay tests).
 - **Idempotencia** por `clientToken` (`web_…`): un reintento devuelve el mismo
   pedido, no duplica.
 - **Rate limit** por IP hasheada en ventana fija; respuesta `429` con
-  `Retry-After`.
+  `Retry-After`. La IP sale de `x-vercel-forwarded-for` → `x-real-ip` → ÚLTIMO
+  salto de `X-Forwarded-For`. Las ventanas viejas de `rate_limits` se podan
+  solas dentro de `bump_rate_limit` (sin pg_cron).
 - **Auth de admin** con comparación en tiempo constante (`timingSafeEqual`) y
   sesión Supabase Auth verificada contra `admin_users` (tabla con RLS).
 - **Excepciones controladas**: ningún handler devuelve stack traces; los
@@ -262,8 +284,18 @@ envío es `POST /api/feedback` con `{kind, message, contact?, clientToken?}`:
 |---|---|
 | `SUPABASE_URL` | `https://lnumczkramhhfsyfphgr.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | clave service_role (sensible) |
-| `ORDER_WEBHOOK_TOKEN` | token de admin para `X-Admin-Token` y automatizaciones |
-| `RATE_LIMIT_SALT` | sal para hashear IPs del rate limit |
+| `ORDER_WEBHOOK_TOKEN` | token de admin para `X-Admin-Token` y automatizaciones (40+ caracteres aleatorios) |
+| `RATE_LIMIT_SALT` | sal para hashear IPs del rate limit (aleatoria, no reutilizar la de desarrollo) |
+
+Las tres son **Secret** (solo escritura) y van únicamente en **Production**:
+Preview y Development no necesitan credenciales reales. En Development, el
+backend en memoria las sustituye (`FEINKOST_MEMORY=1`).
+
+> Importante: al editar una variable Secret en Vercel hay que **volver a
+> escribir el valor** (no se puede leer el anterior). Cambiar solo el tipo o
+> los entornos sin `value` puede dejarla vacía, y las funciones ya desplegadas
+> no ven el cambio hasta el siguiente despliegue. Verifica con
+> `GET /api/health` después.
 
 En local: copiar `.env.example` a `.env.local` (ignorado por git). Sin esas
 variables, `npm run serve` activa el **backend en memoria** (`FEINKOST_MEMORY=1`)
@@ -286,7 +318,8 @@ curl -X POST https://feinkost.vercel.app/api/admin/status \
 ### Operación y observabilidad
 
 - `GET /api/health` (para UptimeRobot o checks de Vercel): estado de la API, de
-  la BD (latencia) y del snapshot del menú; `503` si algo crítico falla.
+  la BD (latencia), del snapshot del menú, del buzón y de la RPC de métricas
+  (`checks.metrics`); `503` si algo crítico falla.
 - `GET /api/admin/metrics` JSON (pedidos hoy/totales, ventas CLP, por estado,
   contadores) o `?format=prom` para Prometheus.
 - Logs de las funciones en Vercel (Runtime Logs) con `VERCEL_GIT_COMMIT_SHA`
@@ -298,8 +331,14 @@ curl -X POST https://feinkost.vercel.app/api/admin/status \
 `update_order_status`, `bump_rate_limit`, `bump_metric`, `prune_rate_limits`),
 `feinkost_admin_users` (`admin_users` + `is_admin`),
 `feinkost_order_pickup_time` (`pickup_time` en `orders`),
-`feinkost_feedback` (tabla `feedback` + RPC `submit_feedback`) y
-`feinkost_feedback_handled` (RPC `mark_feedback_handled`). El menú está
+`feinkost_feedback` (tabla `feedback` + RPC `submit_feedback`),
+`feinkost_feedback_handled` (RPC `mark_feedback_handled`),
+`security_hardening_rpc` (revoke de `EXECUTE` a `PUBLIC`/`anon`/`authenticated`
+en las RPC, `alter default privileges` y RPC `get_metrics` para los agregados
+del panel) y `rate_limits_autoprune` (`search_path` fijo en las 10 RPC, índice
+por `window_start` y poda de ventanas viejas dentro de `bump_rate_limit`).
+Los privilegios por defecto de tablas y secuencias también quedaron revocados
+para `anon`/`authenticated` (los objetos nuevos del rol `postgres`). El menú está
 sembrado (6 categorías, 23 platos, 7 opciones). Para re-sembrar tras editar
 `CATS`: `npm run sync:menu` imprime el SQL y se pega en el editor SQL de
 Supabase.
@@ -437,7 +476,7 @@ Cómo funciona:
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 105:
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 122:
 frontend + tema + feedback + validación del backend + integración de las
 funciones `/api` con backend en memoria, sin red), el check de assets/CSP
 (`npm run check`) y el smoke HTTP de

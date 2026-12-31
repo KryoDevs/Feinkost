@@ -1,13 +1,14 @@
 /**
- * POST /api/order-status — actualiza el estado de un pedido con el token de
- * administración (X-Admin-Token = ORDER_WEBHOOK_TOKEN). Es un alias de
- * /api/admin/status pensado para automatizaciones simples (curl, bots).
+ * POST /api/order-status — alias de /api/admin/status pensado para
+ * automatizaciones simples (curl, bots). Acepta las mismas credenciales que el
+ * resto del panel: X-Admin-Token (ORDER_WEBHOOK_TOKEN) o sesión Supabase Auth
+ * de un admin_users.
  * Body: { "id": "<uuid>", "status": "confirmed"|"preparing"|"ready"|"delivered"|"cancelled" }
  */
 import { pgRpc, supaConfigured } from "../server/supabase.js";
 import { isUuid } from "../server/validate.js";
-import { jsonResponse } from "../server/http.js";
-import { timingSafeEqual } from "../server/admin.js";
+import { jsonResponse, readJson } from "../server/http.js";
+import { requireAdmin } from "../server/admin.js";
 
 export const config = { runtime: "nodejs" };
 
@@ -15,15 +16,16 @@ const STATUSES = ["pending", "confirmed", "preparing", "ready", "delivered", "ca
 
 export async function fetch(request) {
   if (request.method !== "POST") return jsonResponse(405, { error: "method_not_allowed" });
-  const expected = process.env.ORDER_WEBHOOK_TOKEN || "";
-  const given = request.headers.get("x-admin-token") || "";
-  if (!expected || !given || !timingSafeEqual(given, expected)) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) {
     return jsonResponse(401, { error: "unauthorized", message: "Token de administración inválido." });
   }
   if (!supaConfigured()) return jsonResponse(503, { error: "not_configured" });
 
-  let body;
-  try { body = await request.json(); } catch { return jsonResponse(400, { error: "invalid_json" }); }
+  const parsed = await readJson(request, 4096);
+  if (parsed.tooLarge) return jsonResponse(413, { error: "payload_too_large" });
+  if (parsed.invalid) return jsonResponse(400, { error: "invalid_json" });
+  const body = parsed.value;
   const id = body && body.id;
   const status = body && body.status;
   if (!isUuid(id)) return jsonResponse(400, { error: "invalid_id", message: "Falta o es inválido el id del pedido." });

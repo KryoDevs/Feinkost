@@ -33,9 +33,17 @@ export async function verifySupabaseUser(token) {
     key: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   };
   try {
-    const res = await fetch(`${url}/auth/v1/user`, {
-      headers: { apikey: key, Authorization: `Bearer ${token}` },
-    });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    let res;
+    try {
+      res = await fetch(`${url}/auth/v1/user`, {
+        headers: { apikey: key, Authorization: `Bearer ${token}` },
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
     if (!res.ok) return null;
     const user = await res.json();
     if (!user || !user.id) return null;

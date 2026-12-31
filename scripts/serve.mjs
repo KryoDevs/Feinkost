@@ -124,19 +124,56 @@ async function runApi(req, res, url) {
     if (req.method === "HEAD") res.end();
     else res.end(out.body ?? "");
   } catch (e) {
+    // El detalle queda en la consola local; al cliente solo un error genérico.
+    console.error("[api] error en la función:", e);
     res.writeHead(500, { "Content-Type": "application/json" })
-      .end(JSON.stringify({ error: "function_error", message: String(e && e.message || e) }));
+      .end(JSON.stringify({ error: "function_error", message: "Error interno de la función." }));
   }
 }
 
+/* Rutas que en producción no se publican (.vercelignore): tests, scripts,
+ * workflows, documentación, paquete y archivos de entorno. En local se
+ * responden 404 igual que allí, para que dev y producción se comporten igual. */
+const isPrivate = rel => {
+  const p = rel.replace(/^\/+/, "");
+  const base = p.split("/").pop() || "";
+  if (/^(tests|scripts|\.github|node_modules)(\/|$)/.test(p)) return true;
+  if (/\.md$/i.test(base)) return true;
+  if (base === "package.json" || base === "package-lock.json") return false; // se sirven como en prod
+  if (base === ".gitignore" || base === ".vercelignore") return true;
+  if (/^\.env(\.|$)/.test(base)) return true;
+  return false;
+};
+
 createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }).end("400 — Solicitud inválida");
+    return;
+  }
   if (url.pathname.startsWith("/api/")) {
     await runApi(req, res, url);
     return;
   }
-  let path = normalize(decodeURIComponent(url.pathname));
+  let path;
+  try {
+    path = normalize(decodeURIComponent(url.pathname));
+  } catch {
+    // URI malformada (p. ej. /%E0%A4%A): 400, nunca tumbar el proceso
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }).end("400 — Ruta inválida");
+    return;
+  }
   if (path === "/") path = "/index.html";
+  if (path.includes("\0")) {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }).end("400 — Ruta inválida");
+    return;
+  }
+  if (isPrivate(path)) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("404 — No encontrado");
+    return;
+  }
   const file = join(root, path);
   if (!file.startsWith(root)) { // protección básica contra path traversal
     res.writeHead(403).end("Forbidden");

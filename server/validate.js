@@ -17,6 +17,12 @@ export const LIMITS = {
   maxContact: 80,
 };
 
+/** Caracteres de control no imprimibles (se conservan tabulador, salto de línea y retorno). */
+export const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+/** Limpia texto de usuario: quita caracteres de control y recorta espacios. */
+export const cleanText = v => String(v ?? "").replace(CONTROL_RE, "").trim();
+
 /** Tipos de mensaje del buzón de opiniones (deben coincidir con app.js). */
 export const FEEDBACK_KINDS = ["suggestion", "praise", "complaint", "other"];
 
@@ -66,7 +72,10 @@ export function validateOrder(body, cats) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return fail("invalid_body", "El pedido no tiene un formato válido.");
   }
-  const { items, name = "", notes = "", clientToken = null, pickupTime = null } = body;
+  const {
+    items, name = "", notes = "", clientToken = null, pickupTime = null,
+    pickupNote = null, paymentMethod = null,
+  } = body;
 
   if (!Array.isArray(items) || items.length === 0) {
     return fail("no_items", "Tu pedido está vacío.");
@@ -83,6 +92,12 @@ export function validateOrder(body, cats) {
   if (clientToken != null && (typeof clientToken !== "string" || !LIMITS.tokenRe.test(clientToken))) {
     return fail("invalid_token", "Token de pedido inválido.");
   }
+  if (pickupNote != null && typeof pickupNote !== "string") {
+    return fail("invalid_body", "El pedido no tiene un formato válido.");
+  }
+  if (paymentMethod != null && typeof paymentMethod !== "string") {
+    return fail("invalid_body", "El pedido no tiene un formato válido.");
+  }
   if (pickupTime != null && pickupTime !== "" && pickupTime !== "asap" && !normalizePickupTime(pickupTime)) {
     return fail("invalid_pickup_time", "La hora de retiro no es válida (usa HH:MM).");
   }
@@ -91,7 +106,10 @@ export function validateOrder(body, cats) {
   let total = 0;
   for (const raw of items) {
     if (!raw || typeof raw !== "object") return fail("invalid_body", "Línea de pedido inválida.");
-    const qty = Number(raw.qty);
+    // Solo números enteros reales (o su forma decimal canónica): nada de true, [1] o basura
+    const qty = typeof raw.qty === "number"
+      ? raw.qty
+      : (typeof raw.qty === "string" && /^(0|[1-9]\d{0,2})$/.test(raw.qty) ? Number(raw.qty) : NaN);
     if (!Number.isInteger(qty) || qty < 1 || qty > LIMITS.maxQty) {
       return fail("invalid_qty", `Cantidad fuera de rango (1–${LIMITS.maxQty}).`);
     }
@@ -157,8 +175,10 @@ export function validateOrder(body, cats) {
     order: {
       lines: finalLines,
       total: finalTotal,
-      name: (name || "").trim() || null,
-      notes: (notes || "").trim() || null,
+      name: cleanText(name) || null,
+      notes: cleanText(notes) || null,
+      pickupNote: pickupNote == null ? null : (cleanText(pickupNote).slice(0, 120) || null),
+      paymentMethod: paymentMethod == null ? null : (cleanText(paymentMethod).slice(0, 80) || null),
       clientToken: clientToken || null,
       pickupTime: normalizePickupTime(pickupTime),
     },
@@ -182,7 +202,7 @@ export function validateFeedback(body) {
   if (message != null && typeof message !== "string") {
     return fail("invalid_body", "El mensaje no tiene un formato válido.");
   }
-  const msg = (message || "").trim();
+  const msg = cleanText(message);
   if (!msg) return fail("empty_message", "Escribe tu mensaje antes de enviar.");
   if (msg.length > LIMITS.maxFeedback) {
     return fail("message_too_long", `El mensaje no puede superar ${LIMITS.maxFeedback} caracteres.`);
@@ -190,7 +210,7 @@ export function validateFeedback(body) {
   if (contact != null && typeof contact !== "string") {
     return fail("invalid_contact", "El contacto no tiene un formato válido.");
   }
-  const c = (contact || "").trim();
+  const c = cleanText(contact);
   if (c.length > LIMITS.maxContact) {
     return fail("contact_too_long", `El contacto no puede superar ${LIMITS.maxContact} caracteres.`);
   }

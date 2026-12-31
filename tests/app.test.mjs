@@ -1134,3 +1134,65 @@ test("feedback: estilos con targets de 44px y regiones de estado", async () => {
   assert.match(css, /\.fb-kind input:checked \+ span\{background:var\(--block\);color:var\(--on-block\)\}/);
   assert.match(css, /@media \(max-width:900px\)\{\s*\.feedback\{grid-template-columns:1fr\}/);
 });
+
+/* ===== Ronda 2: enlaces de salto en todas las páginas y endurecimiento estático ===== */
+
+test("accesibilidad: cada página tiene enlace de salto hacia un <main> enfocable", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const casos = [
+    ["index.html", /<a class="skip" href="#inicio">Saltar al menú<\/a>/, /<main id="inicio" tabindex="-1">/],
+    ["terminos.html", /<a class="skip" href="#contenido">Saltar al contenido<\/a>/, /<main class="wrap" id="contenido" tabindex="-1">/],
+    ["privacidad.html", /<a class="skip" href="#contenido">Saltar al contenido<\/a>/, /<main class="wrap" id="contenido" tabindex="-1">/],
+    ["admin.html", /<a class="skip" href="#contenido">Saltar al contenido<\/a>/, /<main class="wrap" id="contenido" tabindex="-1">/],
+  ];
+  for (const [file, skip, main] of casos) {
+    const doc = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.match(doc, skip, `${file}: enlace de salto`);
+    assert.match(doc, main, `${file}: main enfocable (tabindex=-1)`);
+    // El enlace de salto es lo primero dentro de <body> (antes de la cabecera)
+    const body = doc.slice(doc.indexOf("<body"));
+    const iSkip = body.search(/<a class="skip"/);
+    const iHeader = body.indexOf("<header");
+    const iProgress = body.indexOf("scroll-progress");
+    assert.ok(iSkip >= 0 && iSkip < iHeader && (iProgress < 0 || iSkip < iProgress), `${file}: el salto va antes de la cabecera`);
+  }
+});
+
+test("robots.txt: admin fuera de los buscadores y sitemap en producción", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const robots = await readFile(new URL("../robots.txt", import.meta.url), "utf8");
+  assert.match(robots, /^User-agent: \*$/m);
+  assert.match(robots, /^Disallow: \/admin\.html$/m);
+  assert.match(robots, /^Allow: \/$/m);
+});
+
+test(".vercelignore: no sube tests, scripts, workflows ni .env; sí package.json (ESM)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const vi = await readFile(new URL("../.vercelignore", import.meta.url), "utf8");
+  const rules = vi.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith("#"));
+  for (const r of ["tests/", "scripts/", ".github/", "*.md", ".env", ".env.*"]) {
+    assert.ok(rules.includes(r), `.vercelignore debe excluir ${r}`);
+  }
+  assert.equal(rules.includes("package.json"), false, "package.json debe subirse para conservar type=module en Vercel");
+});
+
+test("serve.mjs: URI malformada responde 400 y no tumba el proceso; rutas privadas 404", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");
+  assert.match(src, /catch \{\s*\/\/ URI malformada/, "decodeURIComponent va dentro de try/catch");
+  assert.match(src, /const isPrivate = rel => \{/);
+  assert.match(src, /if \(isPrivate\(path\)\)/);
+  assert.doesNotMatch(src, /message: String\(e && e\.message \|\| e\)/, "no filtra el mensaje interno del error");
+  assert.match(src, /console\.error\("\[api\] error en la función:", e\)/);
+});
+
+test("app.js escapa los atributos que salen del catálogo (BD) y no arma selectores con datos crudos", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  for (const attr of ["data-card", "data-cat", "data-config", "data-block", "data-toggle", "data-tab"]) {
+    assert.doesNotMatch(src, new RegExp(`${attr}="\\$\\{(?!esc\\()`), `${attr} debe ir con esc()`);
+  }
+  assert.match(src, /src="photos\/\$\{esc\(m\.img\)\}"/, "la ruta de la foto se escapa");
+  assert.match(src, /c\.dataset\.card === id/, "updateCard compara por dataset, sin selector CSS");
+  assert.match(src, /el\.dataset\.toggle === k/);
+});

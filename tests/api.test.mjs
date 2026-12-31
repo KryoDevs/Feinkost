@@ -378,3 +378,72 @@ test("rate limit: el buzón comparte el limitador (12 mensajes / 10 min por IP)"
   assert.equal(last.data.error, "rate_limited");
   assert.ok(Number(last.headers.get("retry-after")) > 0);
 });
+
+/* ===== Endurecimiento HTTP (ronda 2 de seguridad) ===== */
+const { fetch: orderStatus } = await import("../api/order-status.js");
+
+test("cuerpo demasiado grande → 413 payload_too_large (sin parsear)", async () => {
+  const huge = "x".repeat(20000);
+  for (const [handler, path] of [[orders, "/api/orders"], [feedback, "/api/feedback"]]) {
+    const r = await call(handler, path, {
+      method: "POST", headers: { "x-forwarded-for": "203.0.113.60" },
+      body: { items: [{ key: "r1", qty: 1 }], notes: huge, message: huge },
+    });
+    assert.equal(r.status, 413, `${path} debe responder 413`);
+    assert.equal(r.data.error, "payload_too_large");
+  }
+});
+
+test("el limitador corre ANTES de parsear: cuerpo enorme desde IP agotada → 429", async () => {
+  const ip = { "x-forwarded-for": "198.51.100.90" };
+  let last = null;
+  for (let i = 0; i < 13; i++) {
+    last = await call(feedback, "/api/feedback", { method: "POST", headers: ip, body: { message: "" } });
+  }
+  assert.equal(last.status, 429);
+  // Ya agotada la cuota: un cuerpo gigante ni se lee (429, no 413)
+  const big = await call(feedback, "/api/feedback", {
+    method: "POST", headers: ip, body: { message: "x".repeat(30000) },
+  });
+  assert.equal(big.status, 429);
+  assert.equal(big.data.error, "rate_limited");
+  assert.ok(Number(big.headers.get("retry-after")) > 0);
+});
+
+test("POST /api/order-status: mismas credenciales que el panel y validación estricta", async () => {
+  // Sin credenciales → 401
+  assert.equal((await call(orderStatus, "/api/order-status", { method: "POST", body: { id: createdId, status: "ready" } })).status, 401);
+  assert.equal((await call(orderStatus, "/api/order-status", { method: "POST", headers: { "x-admin-token": "otro" }, body: { id: createdId, status: "ready" } })).status, 401);
+  // GET no permitido
+  assert.equal((await call(orderStatus, "/api/order-status", { headers: ADMIN })).status, 405);
+  // Con token: id inválido → 400; estado inválido → 422; inexistente → 404
+  assert.equal((await call(orderStatus, "/api/order-status", { method: "POST", headers: ADMIN, body: { id: "x", status: "ready" } })).status, 400);
+  assert.equal((await call(orderStatus, "/api/order-status", { method: "POST", headers: ADMIN, body: { id: createdId, status: "inventado" } })).status, 422);
+  assert.equal((await call(orderStatus, "/api/order-status", { method: "POST", headers: ADMIN, body: { id: "3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f", status: "ready" } })).status, 404);
+  // Con token y datos válidos → 200 y se refleja en la consulta pública
+  const ok = await call(orderStatus, "/api/order-status", { method: "POST", headers: ADMIN, body: { id: createdId, status: "confirmed" } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.status, "confirmed");
+  const pub = await call(order, `/api/order?id=${createdId}`);
+  assert.equal(pub.data.status, "confirmed");
+});
+
+test("admin feedback: handled debe ser booleano real (\"false\", 0 o null → 422)", async () => {
+  for (const handled of ["false", "true", 0, 1, null, undefined, {}, []]) {
+    const r = await call(adminFeedback, "/api/admin/feedback", { method: "POST", headers: ADMIN, body: { id: feedbackId, handled } });
+    assert.equal(r.status, 422, `handled=${JSON.stringify(handled)}`);
+    assert.equal(r.data.error, "invalid_handled");
+  }
+  // El mensaje no cambió por los intentos inválidos
+  const list = await call(adminFeedback, "/api/admin/feedback?limit=10", { headers: ADMIN });
+  assert.equal(list.data.feedback.find(f => f.id === feedbackId).handled, false);
+});
+
+test("health expone el check de la RPC de métricas y el buzón", async () => {
+  const h = await call(health, "/api/health");
+  assert.equal(h.status, 200);
+  assert.equal(h.data.checks.api, "ok");
+  assert.equal(h.data.checks.metrics, "ok");
+  assert.equal(h.data.checks.feedback, "ok");
+  assert.equal(typeof h.data.checks.dbLatencyMs, "number");
+});

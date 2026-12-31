@@ -1,0 +1,18 @@
+# Archivos que NO se suben al despliegue ni quedan públicos en el dominio.
+# Solo se sirve lo que el sitio necesita: HTML, CSS, JS del cliente, fotos,
+# fuentes, iconos, manifest, robots/sitemap y las funciones de api/.
+# (El backend en server/ se importa desde api/, así que SÍ se sube.)
+
+# Código y artefactos que no son del sitio
+tests/
+scripts/
+.github/
+*.md
+.env
+.env.*
+.gitignore
+.vercelignore
+
+# package.json SÍ se sube a propósito: Vercel lo lee para saber que el proyecto
+# es ESM ("type": "module"). Sin él, compila las funciones a CommonJS (aviso
+# en el build). No contiene secretos: scripts y metadatos públicos.

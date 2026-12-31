@@ -222,3 +222,90 @@ test("validateFeedback rechaza cuerpos y campos inválidos con códigos estables
     assert.ok(r.message.length > 5, "mensaje legible para el usuario");
   }
 });
+
+/* ===== Endurecimiento (ronda 2 de seguridad) ===== */
+
+test("validateOrder rechaza cantidades que no son enteros reales (true, [1], \"01\", \"1.5\")", () => {
+  for (const qty of [true, [1], "01", "1.5", "1e2", " 1", null, undefined, "x"]) {
+    const r = validateOrder({ items: [{ key: "r1", qty }] }, CATS);
+    assert.equal(r.ok, false, `qty=${JSON.stringify(qty)} debe rechazarse`);
+    assert.equal(r.error, "invalid_qty", `qty=${JSON.stringify(qty)}`);
+  }
+  // La cadena decimal canónica sí se acepta (formularios que mandan texto)
+  assert.equal(validateOrder({ items: [{ key: "r1", qty: "3" }] }, CATS).order.total, 3 * 4500);
+  assert.equal(validateOrder({ items: [{ key: "r1", qty: 2 }] }, CATS).order.total, 2 * 4500);
+});
+
+test("validateOrder limpia caracteres de control en nombre, notas y campos nuevos", async () => {
+  const { cleanText } = await import("../server/validate.js");
+  assert.equal(cleanText("  Ana\u0000\u0007  "), "Ana");
+  assert.equal(cleanText("a\tb\nc"), "a\tb\nc", "tabulador y salto de línea se conservan");
+  const r = validateOrder({
+    items: [{ key: "r1", qty: 1 }],
+    name: "Pía\u001B[31m",
+    notes: "sin palta\u0000",
+    pickupNote: "Retiro\u0007",
+    paymentMethod: "Efectivo\u0001",
+  }, CATS);
+  assert.equal(r.ok, true);
+  assert.equal(r.order.name, "Pía[31m");
+  assert.equal(r.order.notes, "sin palta");
+  assert.equal(r.order.pickupNote, "Retiro");
+  assert.equal(r.order.paymentMethod, "Efectivo");
+  // Tipos inválidos en los campos nuevos → invalid_body (antes se pasaban crudos)
+  for (const bad of [{ pickupNote: 42 }, { paymentMethod: { a: 1 } }]) {
+    assert.equal(validateOrder(body(bad), CATS).error, "invalid_body", JSON.stringify(bad));
+  }
+});
+
+test("validateFeedback limpia caracteres de control sin alterar tabulador ni saltos", async () => {
+  const { validateFeedback } = await import("../server/validate.js");
+  const r = validateFeedback({ message: "Hola\u0000\u0008 mundo\u001F", contact: "@ana\u0007" });
+  assert.equal(r.ok, true);
+  assert.equal(r.feedback.message, "Hola mundo");
+  assert.equal(r.feedback.contact, "@ana");
+});
+
+test("clientIp confía en las cabeceras de Vercel y toma el último salto de X-Forwarded-For", async () => {
+  const { clientIp } = await import("../server/ratelimit.js");
+  const h = obj => new Headers(obj);
+  // x-vercel-forwarded-for manda sobre todo lo demás (no la escribe el cliente)
+  assert.equal(clientIp(h({ "x-vercel-forwarded-for": "203.0.113.9, 10.0.0.1", "x-forwarded-for": "1.2.3.4" })), "203.0.113.9");
+  assert.equal(clientIp(h({ "x-real-ip": "198.51.100.5", "x-forwarded-for": "1.2.3.4" })), "198.51.100.5");
+  // Sin cabeceras de Vercel: el ÚLTIMO valor de X-Forwarded-For (el que vio el proxy más cercano)
+  assert.equal(clientIp(h({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" })), "203.0.113.7");
+  assert.equal(clientIp(h({})), "unknown");
+  assert.equal(clientIp(null), "unknown");
+});
+
+test("readJson acota el cuerpo antes de parsear (tamaño declarado y real)", async () => {
+  const { readJson } = await import("../server/http.js");
+  const req = (body, headers = {}) => new Request("https://x.test/", { method: "POST", body, headers });
+  assert.deepEqual(await readJson(req("{}")), { value: {} });
+  assert.deepEqual(await readJson(req("{no json")), { invalid: true });
+  assert.deepEqual(await readJson(req("")), { invalid: true });
+  assert.deepEqual(await readJson(req("x".repeat(50)), 16), { tooLarge: true });
+  assert.deepEqual(await readJson(req("{}", { "content-length": "99999" })), { tooLarge: true });
+});
+
+test("pgRpc solo permite las RPC de la lista cerrada", async () => {
+  const { pgRpc, RPC_ALLOWED } = await import("../server/supabase.js");
+  for (const fn of ["create_order", "get_metrics", "bump_rate_limit", "mark_feedback_handled"]) {
+    assert.ok(RPC_ALLOWED.has(fn), `RPC_ALLOWED debe incluir ${fn}`);
+  }
+  await assert.rejects(() => pgRpc("drop_everything", {}), /RPC no permitida/);
+  await assert.rejects(() => pgRpc("create_order; drop table orders", {}), /RPC no permitida/);
+});
+
+test("normalizeMetrics tolera respuestas incompletas de get_metrics", async () => {
+  const { normalizeMetrics } = await import("../api/admin/metrics.js");
+  const vacio = normalizeMetrics(null);
+  assert.equal(vacio.orders.total, 0);
+  assert.deepEqual(vacio.orders.byStatus, {});
+  assert.equal(vacio.feedback.pending, 0);
+  const parcial = normalizeMetrics({ orders: { total: "3", byStatus: { ready: "2" } }, feedback: { total: 1, pending: 1, byKind: { praise: 1 } }, counters: { orders_created: "3" } });
+  assert.equal(parcial.orders.total, 3);
+  assert.equal(parcial.orders.byStatus.ready, 2);
+  assert.equal(parcial.feedback.byKind.praise, 1);
+  assert.equal(parcial.counters.orders_created, 3);
+});

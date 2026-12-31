@@ -19,6 +19,28 @@ export function jsonResponse(status, body, extra = {}) {
   });
 }
 
+/**
+ * Lee el cuerpo JSON con un tope de tamaño (antes de parsear): evita gastar CPU
+ * en cuerpos enormes. Devuelve {value} | {invalid:true} | {tooLarge:true}.
+ */
+export async function readJson(request, maxBytes = 16384) {
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) return { tooLarge: true };
+  let text;
+  try {
+    text = await request.text();
+  } catch {
+    return { invalid: true };
+  }
+  if (text.length > maxBytes) return { tooLarge: true };
+  if (!text) return { invalid: true };
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return { invalid: true };
+  }
+}
+
 export function textResponse(status, text, contentType = "text/plain; charset=utf-8", extra = {}) {
   return new Response(text, {
     status,
@@ -26,15 +48,8 @@ export function textResponse(status, text, contentType = "text/plain; charset=ut
   });
 }
 
-/** Cabeceras CORS para respuestas de la API (mismo origen en producción). */
-export function preflight() {
-  return new Response(null, {
-    status: 204,
-    headers: {
-      "Access-Control-Allow-Origin": "same-origin",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Admin-Token, Authorization",
-      "Access-Control-Max-Age": "600",
-    },
-  });
-}
+/*
+ * La API es solo del mismo origen (el sitio y /api/* comparten dominio), así
+ * que no se emiten cabeceras CORS: el navegador bloquea cualquier otro origen
+ * y no hay preflight que mantener.
+ */
