@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Feinkost Foodtruck | Comida asiática en Paillaco</title>
 <meta name="description" content="Feinkost Foodtruck en Paillaco: handrolls, onigiris, sushi burger, ramen, kimbap, pollo picante y dobladitas. Pide por WhatsApp.">
-<meta name="theme-color" content="#201d18">
+<meta name="theme-color" content="#1d1712">
 <meta property="og:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta property="og:description" content="Handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante en Paillaco. Arma tu pedido y envíalo por WhatsApp.">
 <meta property="og:type" content="website">
@@ -25,14 +25,14 @@
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="fonts/bricolage-grotesque-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/fraunces-latin-full-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/calistoga-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json" id="ld">{}</script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<div class="stripe" aria-hidden="true"></div>
+<a class="skip" href="#inicio">Saltar al menú</a>
 
 <header class="top">
   <div class="wrap top-in">
@@ -42,7 +42,7 @@
     </a>
     <nav class="nav" id="nav" aria-label="Principal">
       <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Abrir menú">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <div class="nav-links" id="navLinks">
         <a href="#menu">Menú</a>
@@ -63,17 +63,23 @@
         <h1 id="hero-t">Handrolls, onigiris <em>y sushi burger</em></h1>
         <p class="lead">Ramen, kimbap, pollo picante y dobladitas, preparados al momento en nuestro food truck. Elige del menú, arma tu pedido y envíalo por WhatsApp: lo retiras en Av. Vicuña Mackenna 829.</p>
         <div class="actions">
-          <a class="btn btn-solid" href="#menu">Ver el menú <span class="arr" aria-hidden="true">↓</span></a>
+          <a class="btn btn-red" href="#menu">Ver el menú <span class="arr" aria-hidden="true">↓</span></a>
           <a class="btn btn-line" href="#ubicacion">Cómo llegar</a>
         </div>
       </div>
-      <div class="hero-badge" aria-hidden="true">
-        <span class="badge-disc"><img src="logo.png" alt="" width="200" height="200"></span>
-        <span class="badge-note">Al momento<br>en Paillaco</span>
+      <div class="hero-seal" aria-hidden="true">
+        <span class="seal">
+          <svg class="seal-ring" viewBox="0 0 300 300" focusable="false">
+            <defs><path id="sealPath" d="M150,150 m-116,0 a116,116 0 1,1 232,0 a116,116 0 1,1 -232,0"/></defs>
+            <text class="seal-text"><textPath href="#sealPath" startOffset="0">FEINKOST · FOODTRUCK · PAILLACO · LOS RÍOS · </textPath></text>
+          </svg>
+          <span class="seal-disc"><img src="logo.png" alt="" width="200" height="200"></span>
+        </span>
+        <span class="seal-note">Al momento<br>en Paillaco</span>
       </div>
     </div>
-    <div class="hero-strip">
-      <div class="wrap hero-strip-in">
+    <div class="band">
+      <div class="wrap band-in">
         <a class="fact" href="#ubicacion">
           <span class="fact-k">Dirección</span>
           <b data-site="address">Av. Vicuña Mackenna 829</b>
@@ -107,14 +113,19 @@
 
     <div class="feature">
       <div class="feature-txt">
-        <p class="tag tag-dark">La estrella</p>
-        <h3>Sushi Burger</h3>
-        <p>Arroz de sushi en formato hamburguesa, con base de queso Philadelphia, palta, cebollín y pimiento rojo. Elige pollo mechado o apanado, camarón o salmón.</p>
+        <p class="tag">La estrella</p>
+        <h3 data-site="starName">Sushi Burger</h3>
+        <p data-site="starDesc">Base de queso Philadelphia, palta, cebollín y pimiento rojo. Incluye porción pequeña de papas fritas.</p>
+        <p class="feature-variants" data-site="starVariants">Variantes: Pollo mechado · Pollo apanado · Camarón · Salmón ahumado o fresco</p>
+        <p class="extras" data-site="starExtras">Extras: Cebollín, Pimiento rojo y Pepino $500 · Palta $700</p>
+        <div class="side">
+          <div class="price-big" data-site="starPrice">$6.900</div>
+          <button class="btn-gold" type="button" data-add="sb1">Agregar al pedido</button>
+          <p class="feature-hint">Precio base. La variante y los extras se eligen al agregar.</p>
+        </div>
       </div>
-      <div class="side">
-        <div class="price-big">$6.900</div>
-        <p class="extras">Extras: cebollín, pimiento rojo y pepino $500 · palta $700</p>
-        <button class="btn-gold" type="button" data-add="sb1">Agregar al pedido</button>
+      <div class="feature-art">
+        <img src="photos/sushiburger.webp" alt="Sushi Burger de Feinkost con papas fritas" loading="lazy" width="800" height="871" data-site-src="starImg">
       </div>
     </div>
   </section>
@@ -204,6 +215,9 @@
     <div class="contact">
       <a class="c" data-wa-link target="_blank" rel="noopener noreferrer">
         <small>WhatsApp</small><b data-site="waDisplay">+56 9 4906 3435</b><span>Pedidos y consultas</span><i class="c-arr" aria-hidden="true">↗</i>
+      </a>
+      <a class="c c-tel" data-tel-link>
+        <small>Teléfono</small><b data-site="waDisplay">+56 9 4906 3435</b><span>Llamadas durante el horario</span><i class="c-arr" aria-hidden="true">☎</i>
       </a>
       <a class="c" data-ig-link target="_blank" rel="noopener">
         <small>Instagram</small><b data-site="instagramHandle">@feinkost_foodtruck</b><span>Novedades y promociones</span><i class="c-arr" aria-hidden="true">↗</i>

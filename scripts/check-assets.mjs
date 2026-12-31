@@ -24,7 +24,8 @@ const ok = (cond, msg) => { if (!cond) problems.push(msg); };
 /* ---- index.html ---- */
 const html = readFileSync(join(root, "index.html"), "utf8");
 const htmlRefs = [
-  ...html.matchAll(/\b(?:src|href)\s*=\s*"([^"]+)"/g),
+  // (?!-) evita confundir atributos data-* tipo data-site-src="clave" con un src real
+  ...html.matchAll(/(?<![\w-])(?:src|href)\s*=\s*"([^"]+)"/g),
   ...html.matchAll(/property="og:image"\s+content="([^"]+)"/g),
   ...html.matchAll(/name="twitter:image"\s+content="([^"]+)"/g),
 ]

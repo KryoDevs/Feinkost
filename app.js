@@ -53,6 +53,7 @@ export const localityLine = (site = SITE) => `${site.locality}, ${site.region}`;
 export const fullLocality = (site = SITE) =>
   `${site.locality}, ${site.region}, ${site.countryName}`;
 export const waUrl = (site = SITE) => `https://wa.me/${site.wa}`;
+export const telUrl = (site = SITE) => `tel:+${site.wa}`;
 export const waUrlWithText = (text, site = SITE) =>
   `${waUrl(site)}?text=${encodeURIComponent(text)}`;
 export const mapsUrl = (site = SITE) =>
@@ -162,8 +163,31 @@ export const hoursItems = (site = SITE) =>
 export const hoursSummary = (site = SITE) =>
   site.hours.map(h => `${h.short} ${h.open}–${h.close}`).join(" · ");
 
+/** Ítem estrella del catálogo vigente (el primer `featured` que tenga variantes o extras). */
+export const starItem = (cats = activeCats()) => {
+  const all = cats.flatMap(c => c.items || []);
+  return all.find(i => isFeatured(i) && ((i.variants && i.variants.length) || (i.extras && i.extras.length)))
+    || all.find(isFeatured) || null;
+};
+
+/** Textos del destacado derivados de CATS: el HTML no repite nombre, precio ni extras. */
+export function starStrings(cats = activeCats()){
+  const it = starItem(cats);
+  if (!it) return { starName: "", starDesc: "", starPrice: "", starVariants: "", starExtras: "", starImg: "" };
+  const variants = (it.variants || []).map(v => v.n).join(" · ");
+  const extras = (it.extras || []).map(e => `${e.n} ${fmt(e.p)}`).join(" · ");
+  return {
+    starName: it.n,
+    starDesc: it.d || "",
+    starPrice: fmt(it.p),
+    starVariants: variants ? `Variantes: ${variants}` : "",
+    starExtras: extras ? `Extras: ${extras}` : "",
+    starImg: it.img ? `photos/${it.img}` : "",
+  };
+}
+
 /** Textos que se inyectan en index.html mediante [data-site="clave"]. */
-export const siteStrings = (site = SITE) => ({
+export const siteStrings = (site = SITE, cats = activeCats()) => ({
   name: site.name,
   waDisplay: site.waDisplay,
   address: address(site),
@@ -179,6 +203,7 @@ export const siteStrings = (site = SITE) => ({
   cuisine: site.cuisine,
   mapHint: `${address(site)} · esquina con Gabriela Mistral`,
   footerLine: `${site.name} · ${fullLocality(site)}`,
+  ...starStrings(cats),
 });
 
 /** JSON-LD schema.org (FoodEstablishment) generado desde SITE. */
@@ -1249,6 +1274,11 @@ function renderSiteInfo(){
     const v = values[el.dataset.site];
     if (v != null) el.textContent = v;
   });
+  // La foto del destacado también sale de CATS (nunca escrita a mano en el HTML)
+  document.querySelectorAll("[data-site-src]").forEach(el => {
+    const v = values[el.dataset.siteSrc];
+    if (v) el.setAttribute("src", v);
+  });
 
   // Horarios: un <li> por bloque definido en SITE.hours
   document.querySelectorAll("[data-hours]").forEach(ul => {
@@ -1262,6 +1292,7 @@ function renderSiteInfo(){
   document.querySelectorAll("[data-map-link]").forEach(a => a.setAttribute("href", mapsUrl()));
   document.querySelectorAll("[data-waze-link]").forEach(a => a.setAttribute("href", wazeUrl()));
   document.querySelectorAll("[data-ig-link]").forEach(a => a.setAttribute("href", SITE.instagram));
+  document.querySelectorAll("[data-tel-link]").forEach(a => a.setAttribute("href", telUrl()));
 
   // og:image / twitter:image absolutas (redes sociales exigen URL completa)
   document.querySelectorAll('[data-og-image]').forEach(el =>
@@ -1290,6 +1321,27 @@ function renderOpenStatus(){
     if (el.dataset.open !== open) el.dataset.open = open;
   });
   document.querySelectorAll("[data-status-detail]").forEach(el => setText(el, detail));
+}
+
+/* ===== Navegación: resalta la sección visible (aria-current) ===== */
+function setupScrollSpy(){
+  const links = [...document.querySelectorAll('.nav-links a[href^="#"]')];
+  if (!links.length || typeof IntersectionObserver === "undefined") return;
+  const targets = links
+    .map(a => ({ a, el: document.querySelector(a.getAttribute("href")) }))
+    .filter(x => x.el);
+  if (!targets.length) return;
+  const seen = new Map();
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(en => seen.set(en.target, en.isIntersecting));
+    const visible = targets.filter(t => seen.get(t.el));
+    links.forEach(a => a.removeAttribute("aria-current"));
+    if (!visible.length) return;
+    // La primera sección visible en orden de documento gana
+    const first = targets.find(t => visible.includes(t)) || visible[0];
+    first.a.setAttribute("aria-current", "true");
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  targets.forEach(t => io.observe(t.el));
 }
 
 /* ===== Menú móvil (hamburguesa) ===== */
@@ -1333,6 +1385,7 @@ function setupInstallPrompt(){
 /* ===== Init ===== */
 function init(){
   renderSiteInfo();
+  setupScrollSpy();
   setInterval(renderOpenStatus, 60000);
 
   // Catálogo desde la API (BD). Si falla o tarda, se queda CATS local.

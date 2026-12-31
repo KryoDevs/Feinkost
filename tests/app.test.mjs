@@ -323,12 +323,12 @@ test("index.html: cabecera con menú móvil accesible y enlaces a Maps y Waze", 
 test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  // Paleta «ticket»: carbón, mostaza, papel y rojo de tinta
-  assert.match(css, /--coal:#201d18/);
-  assert.match(css, /--paper:#f3efe1/);
-  assert.match(css, /--mustard:#ffcc17/);
-  assert.match(css, /--red:#c22a18/);
-  assert.match(css, /--muted:#5b5548/);
+  // Paleta «sello»: papel de arroz, tinta, rojo torii y dorado
+  assert.match(css, /--ink:#1d1712/);
+  assert.match(css, /--paper:#fdf3e3/);
+  assert.match(css, /--red:#c10d10/);
+  assert.match(css, /--gold:#f6b11c/);
+  assert.match(css, /--muted:#6a5a4a/);
   // Hamburguesa visible en móvil y panel desplegable
   assert.match(css, /@media \(max-width:720px\)\{[\s\S]*\.nav-toggle\{display:inline-flex\}/);
   assert.match(css, /\.nav\.open \.nav-links\{display:flex\}/);
@@ -336,10 +336,10 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
   assert.match(css, /\.stepper button\{width:44px;height:44px/);
   assert.match(css, /\.close\{width:44px;height:44px/);
   assert.match(css, /\.add\{[^}]*min-height:44px/);
-  // Movimiento reducido
+  // Movimiento reducido (también detiene el sello giratorio)
   assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*animation:none!important/);
 
-  // Contraste WCAG de los tokens sobre el papel (#f3efe1) y sobre mostaza
+  // Contraste WCAG de los tokens sobre el papel (#fdf3e3) y el dorado
   const lum = hex => {
     const c = hex.replace("#","");
     const [r,g,b] = [0,2,4].map(i => parseInt(c.slice(i,i+2),16)/255)
@@ -347,19 +347,21 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
     return 0.2126*r + 0.7152*g + 0.0722*b;
   };
   const ratio = (a,b) => { const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p); return (x+0.05)/(y+0.05); };
-  for (const [name, hex] of [["coal","#201d18"],["ink-2","#3a352d"],["muted","#5b5548"],["red-2","#a8241a"]]) {
-    assert.ok(ratio(hex, "#f3efe1") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre papel (tiene ${ratio(hex,"#f3efe1").toFixed(2)})`);
+  for (const [name, hex] of [["ink","#1d1712"],["ink-2","#3b2f26"],["muted","#6a5a4a"],["red-2","#8f0b10"],["red","#c10d10"],["green","#1f6b33"]]) {
+    assert.ok(ratio(hex, "#fdf3e3") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre papel (tiene ${ratio(hex,"#fdf3e3").toFixed(2)})`);
   }
-  // Texto claro sobre carbón, y carbón sobre mostaza (etiquetas y precios)
-  assert.ok(ratio("#f3efe1", "#201d18") >= 4.5, "papel sobre carbón ≥ 4.5:1");
-  assert.ok(ratio("#ffcc17", "#201d18") >= 4.5, "mostaza sobre carbón ≥ 4.5:1");
-  assert.ok(ratio("#201d18", "#ffcc17") >= 4.5, "carbón sobre mostaza ≥ 4.5:1");
-  assert.ok(ratio("#f3efe1", "#c22a18") >= 4.5, "papel sobre rojo ≥ 4.5:1");
-  assert.ok(ratio("#a8241a", "#ffcc17") >= 4.5, "rojo de tinta legible sobre mostaza");
+  // Texto claro sobre tinta y sobre rojo; tinta sobre dorado; dorado sobre tinta
+  assert.ok(ratio("#fdf3e3", "#1d1712") >= 4.5, "papel sobre tinta ≥ 4.5:1");
+  assert.ok(ratio("#fdf3e3", "#c10d10") >= 4.5, "papel sobre rojo ≥ 4.5:1");
+  assert.ok(ratio("#fffcf6", "#c10d10") >= 4.5, "tarjeta sobre rojo ≥ 4.5:1");
+  assert.ok(ratio("#1d1712", "#f6b11c") >= 4.5, "tinta sobre dorado ≥ 4.5:1");
+  assert.ok(ratio("#f6b11c", "#1d1712") >= 4.5, "dorado sobre tinta ≥ 4.5:1");
+  assert.ok(ratio("#8f0b10", "#f6b11c") >= 4.5, "rojo oscuro legible sobre dorado");
+  assert.ok(ratio("#fdf3e3", "#1f6b33") >= 4.5, "papel sobre verde ≥ 4.5:1");
   // Familias
-  assert.match(css, /--f-display:"Fraunces"/);
-  assert.match(css, /--f-body:"Bricolage Grotesque"/);
-  assert.match(css, /--f-mono:"IBM Plex Mono"/);
+  assert.match(css, /--f-display:"Calistoga"/);
+  assert.match(css, /--f-body:"Hanken Grotesk"/);
+  assert.match(css, /--f-mono:"Space Mono"/);
 });
 
 test("index.html: metadatos sociales completos y og-image 1200x630", async () => {
@@ -387,7 +389,8 @@ test("manifest.webmanifest es instalable y sus iconos existen", async () => {
   assert.equal(mf.start_url, "/");
   assert.equal(mf.scope, "/");
   assert.equal(mf.display, "standalone");
-  assert.equal(mf.theme_color, "#201d18");
+  assert.equal(mf.theme_color, "#1d1712");
+  assert.equal(mf.background_color, "#fdf3e3");
   const sizes = mf.icons.map(i => i.sizes);
   assert.ok(sizes.includes("192x192") && sizes.includes("512x512"));
   for (const ic of mf.icons) {
@@ -413,7 +416,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v7"/);
+  assert.match(sw, /const VERSION = "v8"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -776,17 +779,17 @@ test("siteStrings incluye mapHint coherente con SITE (sin duplicar datos en el H
   assert.ok(s.mapHint.includes(SITE.number));
 });
 
-/* ===== Ronda «ticket»: otra identidad, sin nada del sistema washi ===== */
+/* ===== Ronda «sello»: otra identidad, sin nada del sistema ticket ===== */
 test("tipografías locales OFL: archivos, @font-face, preload y precache", async () => {
   const { readFile, readdir, stat } = await import("node:fs/promises");
   const files = (await readdir(new URL("../fonts/", import.meta.url))).sort();
   const woff = files.filter(f => f.endsWith(".woff2"));
   assert.deepEqual(woff, [
-    "bricolage-grotesque-latin-wdth-normal.woff2",
-    "fraunces-latin-full-italic.woff2",
-    "fraunces-latin-full-normal.woff2",
-    "ibm-plex-mono-latin-400-normal.woff2",
-    "ibm-plex-mono-latin-700-normal.woff2",
+    "calistoga-latin-400-normal.woff2",
+    "hanken-grotesk-latin-wght-italic.woff2",
+    "hanken-grotesk-latin-wght-normal.woff2",
+    "space-mono-latin-400-normal.woff2",
+    "space-mono-latin-700-normal.woff2",
   ]);
   assert.ok(files.includes("OFL.txt"), "licencia OFL junto a las fuentes");
   for (const f of woff) {
@@ -794,16 +797,16 @@ test("tipografías locales OFL: archivos, @font-face, preload y precache", async
     assert.ok(st.size > 5000, `${f} no vacío`);
   }
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  for (const fam of ["Bricolage Grotesque", "Fraunces", "IBM Plex Mono"]) {
+  for (const fam of ["Calistoga", "Hanken Grotesk", "Space Mono"]) {
     assert.ok(css.includes(`font-family:"${fam}"`), `@font-face de ${fam}`);
   }
-  assert.match(css, /@font-face\{font-family:"Fraunces";font-style:italic;font-weight:100 900/);
+  assert.match(css, /@font-face\{font-family:"Hanken Grotesk";font-style:italic;font-weight:100 900/);
   for (const f of woff) {
     assert.ok(css.includes(`url("fonts/${f}")`), `styles.css referencia fonts/${f}`);
   }
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /<link rel="preload" href="fonts\/bricolage-grotesque-latin-wdth-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
-  assert.match(html, /<link rel="preload" href="fonts\/fraunces-latin-full-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
+  assert.match(html, /<link rel="preload" href="fonts\/calistoga-latin-400-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
+  assert.match(html, /<link rel="preload" href="fonts\/hanken-grotesk-latin-wght-normal\.woff2" as="font" type="font\/woff2" crossorigin>/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   for (const f of woff) assert.ok(sw.includes(`/fonts/${f}`), `sw precachea /fonts/${f}`);
   const v = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
@@ -812,63 +815,107 @@ test("tipografías locales OFL: archivos, @font-face, preload y precache", async
   assert.match(fontHeaders.headers[0].value, /max-age=604800/);
 });
 
-test("styles.css: sistema «ticket» — carbón y mostaza, rayas, troquelados y perfil de etiqueta", async () => {
+test("styles.css: sistema «sello» — papel de arroz, rojo torii, dorado, píldoras y sello giratorio", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  // La tira de rayas (bisel del boleto) y el punteado de troquelado
-  assert.match(css, /\.stripe\{height:14px;background-color:var\(--coal\);background-image:repeating-linear-gradient\(90deg/);
-  assert.match(css, /\.card::before\{[^}]*radial-gradient\(circle at 4px 4px/);
-  assert.match(css, /\.feature::before\{[^}]*background-size:16px 12px/);
-  // Sistema de etiqueta: tag, mayúsculas condensadas, sin esquinas redondeadas
-  assert.match(css, /\.tag\{[^}]*background:var\(--mustard\)/);
-  assert.match(css, /\.hero h1\{[^}]*font-family:var\(--f-display\);font-weight:900/);
-  assert.match(css, /\.hero h1 em\{display:block;font-style:italic/);
+  // Sello: aro con texto giratorio y disco dorado con el logo
+  assert.match(css, /\.seal-ring\{position:absolute;inset:0;width:100%;height:100%;animation:spin 42s linear infinite\}/);
+  assert.match(css, /@keyframes spin\{to\{transform:rotate\(360deg\)\}\}/);
+  assert.match(css, /\.seal-disc\{position:absolute;inset:15%;display:grid;place-items:center;border-radius:50%;background:var\(--gold\)/);
+  // Etiqueta dorada y titular display sin cursiva
+  assert.match(css, /\.tag\{[^}]*border-radius:var\(--r-pill\);background:var\(--gold\);color:var\(--ink\)/);
+  assert.match(css, /\.hero h1\{[^}]*font-family:var\(--f-display\);font-weight:400/);
+  assert.match(css, /\.hero h1 em\{display:block;font-style:normal;color:var\(--red\)\}/);
+  // Perfil redondeado coherente: nada de esquinas rectas salvo el enlace de salto
+  const allowed = ["var(--r-sm)","var(--r-md)","var(--r-lg)","var(--r-pill)","50%","var(--r-lg) var(--r-lg) 0 0","var(--r-md) var(--r-md) 0 0","0 0 var(--r-sm) 0"];
   for (const m of css.matchAll(/border-radius:\s*([^;}]+)/g)) {
-    assert.ok(["0", "50%"].includes(m[1].trim()), `radio inesperado: ${m[1]} (todo recto salvo el logo circular)`);
+    assert.ok(allowed.includes(m[1].trim()), `radio inesperado: ${m[1]}`);
   }
   // Nada de Inter, vidrio, morados
   assert.doesNotMatch(css, /"Inter"/);
   assert.doesNotMatch(css, /backdrop-filter/);
   assert.doesNotMatch(css, /#7c3aed|#4f46e5|#8b5cf6/);
-  // Sin nada del sistema anterior (washi): sin seigaiha, noren, hanko ni enso
-  for (const gone of ["seigaiha", "noren", "hanko", "enso", "feTurbulence", "#f7f0e2", "#15234a"]) {
+  // Sin rastros de los sistemas anteriores (washi y ticket)
+  for (const gone of ["seigaiha", "noren", "hanko", "enso", "feTurbulence", "#f7f0e2", "#15234a",
+                      "#201d18", "#ffcc17", "#f3efe1", "--mustard", "--coal", "repeating-linear-gradient",
+                      "repeating-conic-gradient", "Fraunces", "Bricolage", "IBM Plex Mono"]) {
     assert.equal(css.includes(gone), false, `styles.css no conserva «${gone}»`);
   }
-  assert.doesNotMatch(css, /Shippori|JetBrains Mono|"Archivo"/);
-  // Bloques: portada y ubicación en carbón con mostaza; tarjetas = papel con borde
-  assert.match(css, /\.hero\{[^}]*background:var\(--coal\)/);
-  assert.match(css, /\.hero-strip\{background:var\(--mustard\)/);
-  assert.match(css, /\.loc\{[^}]*background:var\(--coal\)/);
-  assert.match(css, /\.card\{[^}]*background:var\(--paper-2\);border:2px solid var\(--coal\)/);
-  assert.match(css, /\.tab\[aria-selected="true"\]\{background:var\(--coal\);color:var\(--mustard\)\}/);
+  // Bloques: portada clara, banda de datos en tinta, destacado rojo, ubicación en tinta, tarjetas redondeadas
+  assert.match(css, /\.hero\{position:relative;overflow:hidden\}/);
+  assert.match(css, /\.band\{background:var\(--ink\);color:var\(--paper\)\}/);
+  assert.match(css, /\.feature\{[^}]*background:var\(--red\);color:var\(--paper\);border-radius:var\(--r-lg\)/);
+  assert.match(css, /\.loc\{[^}]*background:var\(--ink\);color:var\(--paper\);border-radius:var\(--r-lg\) var\(--r-lg\) 0 0\}/);
+  assert.match(css, /\.card\{[^}]*background:var\(--paper-2\);border:2px solid var\(--ink\);border-radius:var\(--r-md\)/);
+  assert.match(css, /\.tab\[aria-selected="true"\]\{background:var\(--ink\);color:var\(--paper\)\}/);
+  // Enlace de salto y scrollspy
+  assert.match(css, /\.skip\{position:absolute;left:-9999px/);
+  assert.match(css, /\.skip:focus\{left:0\}/);
+  assert.match(css, /\.nav-links a\[aria-current="true"\]\{background:var\(--ink\);color:var\(--paper\)\}/);
 });
 
-test("index.html: portada «ticket» (tira de rayas, etiqueta, banda de datos, disco de logo)", async () => {
+test("index.html: portada «sello» (enlace de salto, sello giratorio, banda de datos y sin precios a mano)", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  // Bisel de rayas al inicio de página y cabecera con logo en recuadro mostaza
-  assert.match(html, /<div class="stripe" aria-hidden="true"><\/div>/);
+  // Enlace de salto y cabecera con logo en aro dorado
+  assert.match(html, /<a class="skip" href="#inicio">Saltar al menú<\/a>/);
   assert.match(html, /<span class="brand-logo"><img src="logo\.png" alt="" width="52" height="52"><\/span>/);
-  // Portada: etiqueta mostaza, titular gigante con itálica, disco de logo
+  // Portada: etiqueta dorada, titular en dos colores y sello giratorio con el logo
   assert.match(html, /<p class="hero-meta"><span class="tag">N\.º 829<\/span>/);
   assert.match(html, /<h1 id="hero-t">Handrolls, onigiris <em>y sushi burger<\/em><\/h1>/);
-  assert.match(html, /<span class="badge-disc"><img src="logo\.png" alt="" width="200" height="200"><\/span>/);
-  assert.match(html, /<span class="badge-note">Al momento<br>en Paillaco<\/span>/);
-  // Banda de datos tipo tique con los marcadores data-* de siempre
-  assert.match(html, /<div class="hero-strip">\s*<div class="wrap hero-strip-in">/);
+  assert.match(html, /<span class="seal">\s*<svg class="seal-ring" viewBox="0 0 300 300" focusable="false">/);
+  assert.match(html, /<textPath href="#sealPath" startOffset="0">FEINKOST · FOODTRUCK · PAILLACO · LOS RÍOS · <\/textPath>/);
+  assert.match(html, /<span class="seal-disc"><img src="logo\.png" alt="" width="200" height="200"><\/span>/);
+  assert.match(html, /<span class="seal-note">Al momento<br>en Paillaco<\/span>/);
+  // Banda de datos en tinta con los marcadores data-* de siempre
+  assert.match(html, /<div class="band">\s*<div class="wrap band-in">/);
   assert.match(html, /class="fact"[^>]*>[\s\S]*data-site="address"/);
   assert.match(html, /data-site="hoursSummary"/);
   assert.match(html, /class="fact" data-wa-link/);
-  // Cabeceras de sección sin numeración editorial: barra + título en mayúsculas
+  // Títulos de sección y teléfono directo
   assert.match(html, /<h2 id="menu-t">La carta<\/h2>/);
   assert.match(html, /<h2 id="map-t">Dónde estamos<\/h2>/);
   assert.match(html, /<h2 id="ct-t">Escríbenos<\/h2>/);
-  assert.doesNotMatch(html, /class="idx"|kicker|noren|hanko|enso|ticker/);
-  // El menú lo sigue pintando app.js; sin estilos inline; logo original intacto
+  assert.match(html, /<a class="c c-tel" data-tel-link>/);
+  // Destacado: nombre, precio, variantes y foto salen de CATS (data-site), nunca escritos a mano
+  assert.match(html, /<h3 data-site="starName">Sushi Burger<\/h3>/);
+  assert.match(html, /<div class="price-big" data-site="starPrice">\$6\.900<\/div>/);
+  assert.match(html, /<img src="photos\/sushiburger\.webp" alt="Sushi Burger de Feinkost con papas fritas" loading="lazy" width="800" height="871" data-site-src="starImg">/);
+  // El menú lo sigue pintando app.js; sin estilos inline; sin rastros del sistema anterior
   assert.match(html, /<div id="menuList"><\/div>/);
   assert.doesNotMatch(html, /style="|<style>/);
-  assert.match(html, /<img src="logo\.png" alt="" width="200" height="200">/);
+  assert.doesNotMatch(html, /class="stripe"|hero-strip|badge-disc|hero-badge|class="idx"|kicker|ticker/);
   // El mapa sigue con su pin en la esquina y acciones fuera del SVG
   assert.match(html, /<circle cx="272\.3" cy="133\.8"/);
   assert.match(html, /<div class="map-actions">/);
+});
+
+test("destacado derivado de CATS: starStrings y siteStrings no duplican datos", async () => {
+  const { starStrings, starItem, siteStrings: ss } = await import("../app.js");
+  const st = starStrings();
+  const it = starItem();
+  assert.equal(it.id, "sb1", "el destacado es el Sushi Burger");
+  assert.equal(st.starName, "Sushi Burger");
+  assert.equal(st.starPrice, "$6.900");
+  assert.equal(st.starImg, "photos/sushiburger.webp");
+  assert.match(st.starDesc, /queso Philadelphia/);
+  assert.match(st.starVariants, /Pollo mechado/);
+  assert.match(st.starVariants, /Salmón ahumado o fresco/);
+  assert.match(st.starExtras, /Cebollín \$500/);
+  assert.match(st.starExtras, /Palta \$700/);
+  assert.equal(ss().starPrice, st.starPrice, "siteStrings incluye el destacado");
+  for (const k of ["starName","starDesc","starPrice","starVariants","starExtras","starImg"]) {
+    assert.ok(k in ss(), `siteStrings expone ${k}`);
+  }
+  // Si el catálogo cambia (BD), el destacado se recalcula solo
+  const alt = [{ k: "x", n: "X", items: [{ id: "z1", n: "Z", p: 1234, d: "Zeta", featured: true, img: "ramen.webp" }] }];
+  const altSt = starStrings(alt);
+  assert.equal(altSt.starName, "Z");
+  assert.equal(altSt.starPrice, "$1.234");
+});
+
+test("telUrl y enlaces de llamada derivan de SITE", async () => {
+  const { telUrl, siteStrings: ss } = await import("../app.js");
+  assert.equal(telUrl(), "tel:+56949063435");
+  assert.ok(ss().waDisplay.includes("4906"));
 });

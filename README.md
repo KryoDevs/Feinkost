@@ -12,15 +12,15 @@ en **Vercel Functions (Node.js) + Postgres gestionado en Supabase**.
 index.html                 portada (sin CSS ni script inline salvo JSON-LD vacío)
 terminos.html              términos y condiciones (Ley 19.496)
 privacidad.html            política de privacidad (Leyes 19.628 y 21.719)
-styles.css                 todos los estilos (identidad «ticket»: carbón, mostaza, papel y rojo de tinta)
-fonts/                     tipografías locales OFL (Fraunces, Bricolage Grotesque variable, IBM Plex Mono) + OFL.txt
+styles.css                 todos los estilos (identidad «sello»: papel de arroz, tinta, rojo torii, dorado y perfil redondeado)
+fonts/                     tipografías locales OFL (Calistoga, Hanken Grotesk variable, Space Mono) + OFL.txt
 app.js                     configuración (SITE, CATS) y lógica: menú, carrito, drawer, WhatsApp
 photos/                    fotos reales de los platos (WebP optimizado)
 logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v7
+sw.js                      service worker (precache + offline básico), versión v8
 robots.txt, sitemap.xml    SEO técnico
 vercel.json                deploy estático + funciones /api + caché + CSP y cabeceras
 api-client.js              cliente de la API para el navegador (createOrder, getOrder, getMenu)
@@ -331,11 +331,11 @@ el navegador los bloqueará (hay tests que verifican la CSP).
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v3`): precachea estilos, JS, logo,
-  iconos, páginas legales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
+- **Service worker** (`sw.js`, versión `v8`): precachea estilos, JS, logo,
+  iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
-    `sw.js` (p. ej. a `v8`).
+    `sw.js` (p. ej. a `v9`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).

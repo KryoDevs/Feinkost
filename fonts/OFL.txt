@@ -1,12 +1,14 @@
-Fuentes locales incluidas en /fonts (todas SIL Open Font License 1.1, archivos sin modificar):
+Fuentes locales incluidas en /fonts (todas SIL Open Font License 1.1, sin modificar):
 
-  - Bricolage Grotesque Variable — Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
-  - Fraunces Variable — Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
-  - IBM Plex Mono — Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+  - Calistoga (400) — Copyright 2018 The Calistoga Project Authors (https://github.com/googlefonts/calistoga)
+  - Hanken Grotesk Variable (wght + italic) — Copyright 2019 The Hanken Grotesk Project Authors (https://github.com/hanken-design/hanken-grotesk)
+  - Space Mono (400/700) — Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono)
+
+Copyright 2019 The Calistoga Project Authors (https://github.com/SorkinType/Calistoga)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://scripts.sil.org/OFL
+https://openfontlicense.org
 
 
 -----------------------------------------------------------
