@@ -25,6 +25,9 @@ export const SITE = {
   region: "Los Ríos",
   countryName: "Chile",
   countryCode: "CL",
+  timeZone: "America/Santiago", // zona horaria para el estado "Abierto ahora"
+  payment: "Efectivo o transferencia (se coordina por WhatsApp)",
+  pickupNote: "Retiro en el local",
   instagram: "https://www.instagram.com/feinkost_foodtruck",
   instagramHandle: "@feinkost_foodtruck",
   siteUrl: "https://feinkost.vercel.app",
@@ -53,6 +56,100 @@ export const mapsUrl = (site = SITE) =>
   `https://www.google.com/maps/search/?api=1&query=${site.lat},${site.lng}`;
 export const wazeUrl = (site = SITE) =>
   `https://waze.com/ul?ll=${site.lat},${site.lng}&navigate=yes`;
+/** Páginas legales (estáticas, enlazadas desde el footer y el carrito). */
+export const privacyUrl = (site = SITE) => `${site.siteUrl}/privacidad.html`;
+export const termsUrl = (site = SITE) => `${site.siteUrl}/terminos.html`;
+const pad2 = n => String(n).padStart(2, "0");
+export const localeLine = (site = SITE) => `${site.locality}, ${site.region} · Chile`;
+export const hoursInline = (site = SITE) =>
+  site.hours.map(h => `${h.label} ${h.open}–${h.close}`).join(" · ");
+
+/* ===== Estado abierto/cerrado (puro, con zona horaria del negocio) ===== */
+const DAY_KEYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAY_TO_KEY = {
+  Monday: "Mon", Tuesday: "Tue", Wednesday: "Wed", Thursday: "Thu",
+  Friday: "Fri", Saturday: "Sat", Sunday: "Sun",
+};
+
+/** "HH:MM" → minutos desde medianoche (0..1439). */
+export const parseHM = hm => {
+  const [h, m] = String(hm).split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+
+/** "HH:MM" → "10:00 a. m." / "10:00 p. m." (formato chileno). */
+export const fmtTime = hm => {
+  const [h, m] = String(hm).split(":").map(Number);
+  const suffix = h < 12 ? "a. m." : "p. m.";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${pad2(m)} ${suffix}`;
+};
+
+/**
+ * Hora y día actuales en la zona del negocio.
+ * `now` es cualquier Date (o timestamp) — se convierte a la zona de `site`.
+ */
+export function nowParts(now = new Date(), site = SITE){
+  const dtf = new Intl.DateTimeFormat("en-US", {
+    timeZone: site.timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(dtf.formatToParts(now).map(p => [p.type, p.value]));
+  return { dayKey: parts.weekday, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+/**
+ * Estado del local en un instante dado.
+ * Devuelve { open, closesToday, nextDayLabel, nextOpen } con datos listos para pintar.
+ */
+export function openStatus(now = new Date(), site = SITE){
+  const { dayKey, minutes } = nowParts(now, site);
+  const isOpen = (blk, mins) => mins >= parseHM(blk.open) && mins < parseHM(blk.close);
+  const blocksFor = key => site.hours.filter(h => h.days.some(d => WEEKDAY_TO_KEY[d] === key));
+
+  // ¿Abierto ahora? (un mismo día puede tener varios bloques)
+  for (const blk of blocksFor(dayKey)){
+    if (isOpen(blk, minutes)){
+      return { open: true, closesToday: blk.close, nextDayLabel: null, nextOpen: null };
+    }
+  }
+  // ¿Abre más tarde hoy?
+  const today = blocksFor(dayKey)
+    .filter(blk => minutes < parseHM(blk.open))
+    .sort((a, b) => parseHM(a.open) - parseHM(b.open));
+  if (today.length){
+    return { open: false, closesToday: null, nextDayLabel: null, nextOpen: today[0].open };
+  }
+  // Próximo bloque a partir de mañana (máximo 7 días)
+  const order = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const start = order.indexOf(dayKey);
+  for (let d = 1; d <= 7; d++){
+    const key = order[(start + d) % 7];
+    const blks = blocksFor(key).sort((a, b) => parseHM(a.open) - parseHM(b.open));
+    if (blks.length) return {
+      open: false, closesToday: null, nextOpen: blks[0].open,
+      nextInDays: d, nextDayName: DAY_NAMES_ES[key],
+    };
+  }
+  return { open: false, closesToday: null, nextDayLabel: null, nextOpen: null, nextInDays: null, nextDayName: null };
+}
+
+/** Nombres de días en español para el próximo día de apertura. */
+const DAY_NAMES_ES = {
+  Sun: "domingo", Mon: "lunes", Tue: "martes", Wed: "miércoles",
+  Thu: "jueves", Fri: "viernes", Sat: "sábado",
+};
+
+/** Texto corto del estado: "Abierto ahora" / "Cerrado". */
+export const statusLabel = st => st.open ? "Abierto ahora" : "Cerrado";
+/** Detalle del estado: "Cierra a las 10:30 p. m." / "Abre mañana a las 10:00 a. m." / "Abre el lunes a las 10:00 a. m." */
+export function statusDetail(st){
+  if (st.open) return `Cierra a las ${fmtTime(st.closesToday)}`;
+  if (!st.nextOpen) return "";
+  const at = `a las ${fmtTime(st.nextOpen)}`;
+  if (st.nextInDays == null) return `Abre hoy ${at}`;
+  if (st.nextInDays === 1) return `Abre mañana ${at}`;
+  return `Abre el ${st.nextDayName} ${at}`;
+}
 
 /** Un {label, range} por bloque de horario: "Lunes a viernes" / "10:00 – 22:30". */
 export const hoursItems = (site = SITE) =>
@@ -72,6 +169,10 @@ export const siteStrings = (site = SITE) => ({
   localityFull: fullLocality(site),
   instagramHandle: site.instagramHandle,
   hoursSummary: hoursSummary(site),
+  hoursInline: hoursInline(site),
+  localeLine: localeLine(site),
+  payment: site.payment,
+  pickupNote: site.pickupNote,
   footerLine: `${site.name} · ${fullLocality(site)}`,
 });
 
@@ -97,6 +198,7 @@ export function buildJsonLd(site = SITE){
       "@type": "OrderAction",
       target: { "@type": "EntryPoint", urlTemplate: waUrl(site) },
     },
+    hasOfferCatalog: buildOfferCatalog(CATS, site),
     address: {
       "@type": "PostalAddress",
       streetAddress: address(site),
@@ -110,6 +212,51 @@ export function buildJsonLd(site = SITE){
       dayOfWeek: h.days,
       opens: h.open,
       closes: h.close,
+    })),
+  };
+}
+
+/**
+ * Catálogo de ofertas schema.org desde CATS (para Google: menú completo).
+ * Incluye variantes y extras como ofertas anidadas con su precio adicional.
+ */
+export function buildOfferCatalog(cats = CATS, site = SITE){
+  const offersFor = opts => (opts || []).map(o => ({
+    "@type": "Offer",
+    name: o.n,
+    price: o.p || 0,
+    priceCurrency: "CLP",
+  }));
+  return {
+    "@type": "OfferCatalog",
+    name: `Menú de ${site.name}`,
+    itemListElement: cats.map(c => ({
+      "@type": "MenuSection",
+      name: c.n,
+      hasMenuItem: c.items.map(it => {
+        const item = {
+          "@type": "MenuItem",
+          name: it.n,
+          description: it.d || "",
+          offers: {
+            "@type": "Offer",
+            price: it.p,
+            priceCurrency: "CLP",
+            availability: isAvailable(it)
+              ? "https://schema.org/InStock"
+              : "https://schema.org/OutOfStock",
+          },
+        };
+        if (it.variants && it.variants.length) item.hasMenuItem = offersFor(it.variants);
+        if (it.extras && it.extras.length){
+          item.addOn = it.extras.map(e => ({
+            "@type": "MenuItem",
+            name: e.n,
+            offers: { "@type": "Offer", price: e.p, priceCurrency: "CLP" },
+          }));
+        }
+        return item;
+      }),
     })),
   };
 }
@@ -295,7 +442,7 @@ export function applyDelta(cart, key, d){
   return next;
 }
 
-export function buildOrderMessage(cart, name, notes){
+export function buildOrderMessage(cart, name, notes, site = SITE){
   let msg = "Hola Feinkost! Quiero hacer este pedido:\n";
   for (const key in cart){
     const line = resolveLine(key);
@@ -303,6 +450,8 @@ export function buildOrderMessage(cart, name, notes){
     msg += `- ${cart[key]}× ${line.label} (${fmt(line.unit * cart[key])})\n`;
   }
   msg += `\nTotal: ${fmt(computeTotals(cart).t)}`;
+  if (site && site.pickupNote) msg += `\nEntrega: ${site.pickupNote}`;
+  if (site && site.payment) msg += `\nPago: ${site.payment}`;
   if (name) msg += `\nNombre: ${name}`;
   if (notes) msg += `\nNotas: ${notes}`;
   return msg;
@@ -432,7 +581,10 @@ function controlHTML(m){
   // Ítems con variantes o extras: el botón abre el configurador de la tarjeta
   if ((m.variants && m.variants.length) || (m.extras && m.extras.length)){
     const n = countForItem(m.id);
-    return `<button type="button" class="add add-config" data-config="${m.id}" aria-haspopup="dialog">${n ? `Editar (${n})` : "+ Agregar"}</button>`;
+    return `<div class="add-wrap">
+      <button type="button" class="add add-config" data-config="${m.id}" aria-haspopup="dialog">${n ? `Editar (${n})` : "+ Agregar"}</button>
+      <small class="add-hint">Elegir opciones</small>
+    </div>`;
   }
 
   const key = cartKey(m.id, null, []);
@@ -504,16 +656,23 @@ function updateCard(id){
 }
 
 /* ===== Configurador de variantes/extras (modal) ===== */
-let configState = null; // {id, variant, extras:Set}
+let configState = null; // {id, variant, extras:Set, editKey?}
+let configFallback = null; // foco alternativo si el botón original desapareció
+const FOCUSABLE = "button, input, textarea, select, a[href], [tabindex]:not([tabindex='-1'])";
 
-function openConfig(id){
+function openConfig(id, variant = null, extras = null, opts = {}){
   const m = findItem(id);
   if (!m || !isAvailable(m)) return;
   lastFocus = document.activeElement;
+  configFallback = opts.fallback || null;
+  const validVariant = findVariant(m, variant)
+    ? variant
+    : (m.variants && m.variants.length ? m.variants[0].id : null);
   configState = {
     id,
-    variant: m.variants && m.variants.length ? m.variants[0].id : null,
-    extras: new Set(),
+    variant: validVariant,
+    extras: new Set((extras || []).filter(e => findExtra(m, e))),
+    editKey: opts.editKey || null,
   };
   renderConfig();
   const cfg = $("#config");
@@ -522,7 +681,7 @@ function openConfig(id){
   document.body.style.overflow = "hidden";
   cfg.setAttribute("aria-hidden", "false");
   cfg.addEventListener("keydown", onConfigKeydown);
-  const first = cfg.querySelector("input, button");
+  const first = cfg.querySelector(FOCUSABLE);
   if (first) first.focus();
 }
 
@@ -535,14 +694,16 @@ function closeConfig(){
   if (!$("#drawer").classList.contains("open")) document.body.style.overflow = "";
   cfg.removeEventListener("keydown", onConfigKeydown);
   configState = null;
-  if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+  const back = (lastFocus && lastFocus.isConnected) ? lastFocus : configFallback;
   lastFocus = null;
+  configFallback = null;
+  if (back && typeof back.focus === "function") back.focus();
 }
 
 function onConfigKeydown(e){
   if (e.key === "Escape"){ e.preventDefault(); closeConfig(); return; }
   if (e.key !== "Tab") return;
-  const f = [...$("#config").querySelectorAll("button, input, [href], [tabindex]:not([tabindex='-1'])")]
+  const f = [...$("#config").querySelectorAll(FOCUSABLE)]
     .filter(el => !el.disabled && el.offsetParent !== null);
   if (!f.length) return;
   const first = f[0], last = f[f.length - 1];
@@ -584,6 +745,7 @@ function renderConfig(){
     .reduce((a, e) => a + (e.p || 0), 0);
   const unit = unitPrice(m, configState.variant, [...configState.extras]);
 
+  const editing = configState.editKey;
   body.innerHTML = `
     <div class="cfg-head">
       ${m.img ? `<img class="cfg-img" src="photos/${m.img}" alt="" width="96" height="96">` : ""}
@@ -598,18 +760,30 @@ function renderConfig(){
       <div class="cfg-total"><small>Precio unitario</small><b id="cfgPrice">${fmt(unit)}</b></div>
       <div class="cfg-actions">
         <button type="button" class="btn-ghost-sm" id="cfgCancel">Cancelar</button>
-        <button type="button" class="add cfg-add" id="cfgAdd">Agregar al pedido</button>
+        <button type="button" class="add cfg-add" id="cfgAdd">${editing ? "Guardar cambios" : "Agregar al pedido"}</button>
       </div>
     </div>`;
 
   $("#cfgAdd").onclick = () => {
     const key = cartKey(configState.id, configState.variant, [...configState.extras]);
     if (!canOrder(key)){ toast("Elige una opción válida"); return; }
-    cart = applyDelta(cart, key, 1);
-    saveCart();
-    toast(`${lineLabel(key)} agregado`);
+    const m2 = findItem(configState.id);
+    if (configState.editKey){
+      // Editar una línea del carrito: conserva la cantidad y elimina la línea vieja
+      const qty = cart[configState.editKey] || 0;
+      const next = { ...cart };
+      delete next[configState.editKey];
+      if (qty > 0) next[key] = (next[key] || 0) + qty;
+      cart = next;
+      saveCart();
+      toast(`${lineLabel(key)} actualizado`);
+    } else {
+      cart = applyDelta(cart, key, 1);
+      saveCart();
+      toast(`${lineLabel(key)} agregado`);
+    }
     closeConfig();
-    updateCard(m.id);
+    updateCard(m2.id);
     renderCart();
   };
   $("#cfgCancel").onclick = closeConfig;
@@ -644,6 +818,7 @@ function renderCart(){
   $("#lines").innerHTML = keys.length ? keys.map(key => {
     const line = resolveLine(key);
     if (!line) return "";
+    const hasOpts = (line.item.variants && line.item.variants.length) || (line.item.extras && line.item.extras.length);
     return `<div class="line">
       <div class="line-info">
         <b>${esc(line.item.n)}</b>
@@ -651,6 +826,7 @@ function renderCart(){
           ? `<small class="line-opts">${[line.variantName, line.extraNames.length ? "+ " + line.extraNames.join(", ") : ""].filter(Boolean).map(esc).join(" · ")}</small>`
           : ""}
         <small>${cart[key]} × ${fmt(line.unit)}</small>
+        ${hasOpts ? `<button type="button" class="linkbtn line-edit" data-edit="${esc(key)}">Editar opciones</button>` : ""}
       </div>
       ${stepperHTML(key, cart[key], line.item.n)}
     </div>`;
@@ -658,14 +834,30 @@ function renderCart(){
 }
 
 let toastTimer;
-function toast(msg){
+let toastAction = null;
+
+/** Muestra un aviso; si se pasa `action` = {label, fn}, el aviso ofrece un botón (p. ej. Deshacer). */
+function toast(msg, action = null){
   const t = $("#toast");
   t.textContent = msg;
+  if (action){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "toast-act";
+    b.textContent = action.label;
+    b.onclick = () => { hideToast(); action.fn(); };
+    t.appendChild(b);
+  }
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 1900);
+  toastTimer = setTimeout(hideToast, action ? 5200 : 1900);
 }
 
+function hideToast(){
+  const t = $("#toast");
+  t.classList.remove("show");
+  t.textContent = "";
+}
 function change(key, d){
   const line = resolveLine(key);
   if (!line || !line.available) return;
@@ -678,12 +870,21 @@ function change(key, d){
 
 function clearCart(){
   if (!Object.keys(cart).length) return;
-  if (!confirm("¿Vaciar todo tu pedido?")) return;
+  const prev = { ...cart };
   cart = {};
   saveCart();
   renderMenu();
   renderCart();
-  toast("Pedido vaciado");
+  toast("Pedido vaciado", {
+    label: "Deshacer",
+    fn: () => {
+      cart = prev;
+      saveCart();
+      renderMenu();
+      renderCart();
+      toast("Pedido restaurado");
+    },
+  });
 }
 
 /* ===== Drawer del carrito: focus trap + restauración de foco ===== */
@@ -695,14 +896,19 @@ function openCart(){
   $("#scrim").classList.add("show");
   document.body.style.overflow = "hidden";
   $("#drawer").addEventListener("keydown", onDrawerKeydown);
-  $("#closeCart").focus();
+  const title = $("#dtitle");
+  if (title){
+    title.setAttribute("tabindex", "-1");
+    title.focus();
+  } else {
+    $("#closeCart").focus();
+  }
 }
 
 function onDrawerKeydown(e){
   if (e.key !== "Tab") return;
-  const f = [...$("#drawer").querySelectorAll(
-    "button, input, textarea, a[href], [tabindex]:not([tabindex='-1'])"
-  )].filter(el => !el.disabled && el.offsetParent !== null);
+  const f = [...$("#drawer").querySelectorAll(FOCUSABLE)]
+    .filter(el => !el.disabled && el.offsetParent !== null);
   if (!f.length) return;
   const first = f[0], last = f[f.length - 1];
   if (e.shiftKey && document.activeElement === first){
@@ -738,9 +944,7 @@ function sendOrder(){
   document.body.appendChild(a);
   a.click();
   a.remove();
-  $("#nm").value = "";
-  $("#nt").value = "";
-  toast("Pedido enviado por WhatsApp");
+  toast("Se abrió WhatsApp con tu pedido");
 }
 
 /* ===== Datos del negocio: rellena el HTML desde SITE ===== */
@@ -774,6 +978,25 @@ function renderSiteInfo(){
   // JSON-LD generado desde SITE (el bloque estático del HTML se descarta)
   const ld = document.getElementById("ld");
   if (ld) ld.textContent = JSON.stringify(buildJsonLd(), null, 2);
+
+  // Año del footer siempre al día
+  document.querySelectorAll("[data-year]").forEach(el => {
+    el.textContent = String(new Date().getFullYear());
+  });
+
+  renderOpenStatus();
+}
+
+/* ===== Estado abierto/cerrado en vivo ===== */
+function renderOpenStatus(){
+  const st = openStatus();
+  document.querySelectorAll("[data-status]").forEach(el => {
+    el.textContent = statusLabel(st);
+    el.dataset.open = String(st.open);
+  });
+  document.querySelectorAll("[data-status-detail]").forEach(el => {
+    el.textContent = statusDetail(st);
+  });
 }
 
 /* ===== Menú móvil (hamburguesa) ===== */
@@ -817,6 +1040,8 @@ function setupInstallPrompt(){
 /* ===== Init ===== */
 function init(){
   renderSiteInfo();
+  setInterval(renderOpenStatus, 60000);
+  window.addEventListener("focus", renderOpenStatus);
   renderTabs();
   renderMenu();
   renderCart();
@@ -873,6 +1098,16 @@ function init(){
     // Abrir configurador desde la tarjeta
     const cfg = e.target.closest("button[data-config]");
     if (cfg){ openConfig(cfg.dataset.config); return; }
+    // Editar opciones de una línea del carrito (reabre el configurador)
+    const edit = e.target.closest("button[data-edit]");
+    if (edit){
+      const line = resolveLine(edit.dataset.edit);
+      if (line) openConfig(line.id, line.variant, line.extras, {
+        editKey: edit.dataset.edit,
+        fallback: $("#openCart"),
+      });
+      return;
+    }
     // Vaciar pedido
     if (e.target.closest("#clearCart")){ clearCart(); return; }
   });
