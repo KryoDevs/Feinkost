@@ -1,8 +1,10 @@
 # Feinkost Foodtruck
 
-Página web del food truck **Feinkost** (Paillaco, Los Ríos, Chile): menú con
-carrito cliente-side y pedido por WhatsApp. Sin dependencias, sin frameworks,
-sin build step — HTML, CSS y un módulo ES de lógica.
+Aplicación web del food truck **Feinkost** (Paillaco, Los Ríos, Chile): carta
+pública con carrito, **pedidos registrados en una API REST propia** con precios
+y validación en el servidor, seguimiento de estado, panel del local y pedido por
+WhatsApp. Frontend sin frameworks ni build step (HTML, CSS y módulos ES); backend
+en **Vercel Functions (Node.js) + Postgres gestionado en Supabase**.
 
 ## Estructura
 
@@ -17,16 +19,38 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v2
+sw.js                      service worker (precache + offline básico), versión v3
 robots.txt, sitemap.xml    SEO técnico
-vercel.json                deploy estático + caché + CSP y cabeceras de seguridad
+vercel.json                deploy estático + funciones /api + caché + CSP y cabeceras
+api-client.js              cliente de la API para el navegador (createOrder, getOrder, getMenu)
+admin.html, admin.js       panel del local: login (Supabase Auth), pedidos, estados, métricas
+api/                       Vercel Functions (firma Web: export fetch(request) → Response)
+  menu.js                  GET  /api/menu            catálogo público (BD; fallback snapshot)
+  orders.js                POST /api/orders          crear pedido validado (precio en servidor)
+  order.js                 GET  /api/order?id=       estado de un pedido (UUID = capability)
+  order-status.js          POST /api/order-status    cambiar estado con X-Admin-Token
+  health.js                GET  /api/health          health check para monitoreo
+  admin/orders.js          GET  /api/admin/orders    pedidos recientes (admin)
+  admin/status.js          POST /api/admin/status    cambiar estado (admin)
+  admin/metrics.js         GET  /api/admin/metrics   métricas JSON o ?format=prom
+server/                    lógica compartida del backend (sin dependencias)
+  validate.js              DTO, validación y recálculo de precios con el catálogo real
+  supabase.js              cliente REST de Supabase (PostgREST) con service_role
+  admin.js                 auth de admin (X-Admin-Token o Supabase Auth) timing-safe
+  http.js                  helpers de respuesta JSON/HTTP
+  memory.js                backend en memoria SOLO para dev/tests (FEINKOST_MEMORY=1)
+tests/
+  app.test.mjs             tests del frontend (DOM puro, node:test)
+  server.test.mjs          tests de validación, precios y auth del backend
+  api.test.mjs             tests de integración de las funciones /api (sin red)
+scripts/
+  serve.mjs                servidor local: estáticos + /api (mismas cabeceras que producción)
+  smoke-api.mjs            smoke HTTP de la API (local o producción)
+  check-assets.mjs         verifica assets, manifest, sitemap, sw, legales, CSP
+  sync-menu.mjs            (opcional) vuelca CATS de app.js a SQL para sembrar la BD
+.env.example               variables de entorno del backend (copiar a .env.local)
 LICENSE.md                 licencia de uso (un negocio; no incluye marca/fotos)
 GUIA_ADAPTACION.md         cómo reutilizar la plantilla en otro negocio
-tests/app.test.mjs         tests unitarios (node:test, sin dependencias)
-scripts/
-  serve.mjs                servidor estático local (mismas cabeceras que producción)
-  check-assets.mjs         verifica assets, manifest, sitemap, sw, legales, CSP
-  generate-placeholders.mjs genera placeholders SVG (heredado; sin uso actual)
 ```
 
 ## Comenzar
@@ -34,9 +58,10 @@ scripts/
 Requisito: **Node.js ≥ 20** (solo para los scripts; la página en sí no lo necesita).
 
 ```bash
-npm run serve    # → http://localhost:3000
-npm test         # tests unitarios del carrito y formatting
-npm run check    # verifica que no haya assets referenciados y faltantes
+npm run serve       # → http://localhost:3000 (estáticos + /api; sin Supabase usa backend en memoria)
+npm test            # tests unitarios + integración de la API (75, sin red)
+npm run check       # verifica assets, manifest, sitemap, sw, legales, CSP y cabeceras
+npm run smoke:api   # smoke HTTP contra el servidor local (o: node scripts/smoke-api.mjs <url>)
 ```
 
 ## Cómo actualizar el menú
@@ -133,6 +158,115 @@ un refresh no lo borra. Para limpiarlo desde la terminal:
 localStorage.removeItem("feinkost.cart.v2")
 ```
 
+## Backend: pedidos, base de datos y seguridad
+
+La carta se puede editar todavía en `CATS` (app.js), pero **la fuente de verdad
+en producción es Postgres** (Supabase, proyecto `lnumczkramhhfsyfphgr`,
+sa-east-1): tablas `menu_categories`, `menu_items`, `menu_options` y
+`menu_options.kind` (`variant`/`extra`). `GET /api/menu` entrega el catálogo
+desde la BD y el frontend lo usa al cargar (`setActiveCats`); si la API falla,
+sigue con el snapshot local de `app.js` (la carta nunca se cae). Para cambiar
+precios o disponibilidad en caliente: editar las tablas `menu_*` en Supabase
+(no requiere redeploy).
+
+### Flujo de un pedido
+
+1. El cliente arma el carrito (claves de línea `id|variante|extras`, p. ej.
+   `"sb1|camaron|palta"`). El navegador **no manda precios**.
+2. `POST /api/orders` con `{items:[{key,qty}], name?, notes?, clientToken}`.
+3. El servidor valida contra el catálogo real (`server/validate.js`), **recalcula
+   unitPrice/subtotal/total**, aplica rate limit por IP (20 pedidos / 10 min,
+   hash con `RATE_LIMIT_SALT`), comprueba idempotencia por `clientToken` e
+   inserta el pedido en una **transacción** (función SQL `create_order`) con
+   UUID aleatorio (capability) y `short_code` (6 caracteres para mostrar).
+4. El frontend muestra el bloque de seguimiento (`#orderStatus`) y añade
+   `Código de pedido: #XXXXXX` al mensaje de WhatsApp. `GET /api/order?id=`
+   devuelve solo estado/total/líneas (sin nombre, notas ni token).
+5. El local gestiona los pedidos en **`/admin.html`** (login con Supabase Auth
+   de un usuario en `admin_users`, o `X-Admin-Token` para automatizaciones):
+   lista, filtro por estado, botones Confirmar / En preparación / Listo /
+   Entregado / Cancelar y tarjetas de métricas.
+
+### Endpoints
+
+| Método | Ruta | Auth | Uso |
+|---|---|---|---|
+| GET | `/api/menu` | pública | catálogo (BD, fallback snapshot) |
+| GET | `/api/health` | pública | health check (`200 ok` / `503 degraded`) |
+| POST | `/api/orders` | pública + rate limit | crear pedido validado; `201` / `200` idempotente / `422` inválido / `429` |
+| GET | `/api/order?id=<uuid>` | capability (UUID) | estado del pedido |
+| POST | `/api/order-status` | `X-Admin-Token` | cambiar estado (automatización simple) |
+| GET | `/api/admin/orders` | admin | pedidos recientes (`?status=&limit=`) |
+| POST | `/api/admin/status` | admin | cambiar estado |
+| GET | `/api/admin/metrics` | admin | métricas (`?format=prom` para Prometheus) |
+
+Errores siempre en JSON `{error, message}` con códigos estables
+(`no_items`, `invalid_item`, `invalid_qty`, `variant_required`,
+`invalid_variant`, `invalid_extra`, `unavailable`, `name_too_long`,
+`notes_too_long`, `invalid_token`, `rate_limited`, `unauthorized`, …).
+
+### Seguridad
+
+- **RLS activo** en todas las tablas y `revoke` para `anon`/`authenticated`:
+  el navegador nunca lee ni escribe la BD directamente; solo la API con la
+  `service_role` key (variable de entorno de Vercel, nunca en el cliente).
+- **Precios y total siempre en el servidor**: cualquier `price`/`total` que
+  mande el cliente se ignora (hay tests).
+- **Idempotencia** por `clientToken` (`web_…`): un reintento devuelve el mismo
+  pedido, no duplica.
+- **Rate limit** por IP hasheada en ventana fija; respuesta `429` con
+  `Retry-After`.
+- **Auth de admin** con comparación en tiempo constante (`timingSafeEqual`) y
+  sesión Supabase Auth verificada contra `admin_users` (tabla con RLS).
+- **Excepciones controladas**: ningún handler devuelve stack traces; los
+  fallos de BD se registran en el log de Vercel y responden `500` genérico.
+- **CSP** actualizada: `connect-src 'self' https://lnumczkramhhfsyfphgr.supabase.co`
+  (solo para el login del panel); el service worker **no cachea `/api/*`**.
+
+### Variables de entorno (Vercel → Settings → Environment Variables)
+
+| Variable | Uso |
+|---|---|
+| `SUPABASE_URL` | `https://lnumczkramhhfsyfphgr.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | clave service_role (sensible) |
+| `ORDER_WEBHOOK_TOKEN` | token de admin para `X-Admin-Token` y automatizaciones |
+| `RATE_LIMIT_SALT` | sal para hashear IPs del rate limit |
+
+En local: copiar `.env.example` a `.env.local` (ignorado por git). Sin esas
+variables, `npm run serve` activa el **backend en memoria** (`FEINKOST_MEMORY=1`)
+para probar el flujo completo sin red.
+
+### Panel del local
+
+`/admin.html` entra con email/contraseña de Supabase Auth (clave pública
+`sb_publishable_…` embebida en `admin.js`; no es secreta). Solo los usuarios
+presentes en `admin_users` pasan el filtro del backend: crear el usuario en
+Supabase Auth y luego `insert into admin_users(user_id, email) select id, email
+from auth.users where email = '…';`. Automatización con curl:
+
+```bash
+curl -X POST https://feinkost.vercel.app/api/admin/status \
+  -H "X-Admin-Token: $ORDER_WEBHOOK_TOKEN" -H "Content-Type: application/json" \
+  -d '{"id":"<uuid>","status":"ready"}'
+```
+
+### Operación y observabilidad
+
+- `GET /api/health` (para UptimeRobot o checks de Vercel): estado de la API, de
+  la BD (latencia) y del snapshot del menú; `503` si algo crítico falla.
+- `GET /api/admin/metrics` JSON (pedidos hoy/totales, ventas CLP, por estado,
+  contadores) o `?format=prom` para Prometheus.
+- Logs de las funciones en Vercel (Runtime Logs) con `VERCEL_GIT_COMMIT_SHA`
+  como versión en `/api/health`.
+
+### Migraciones aplicadas (Supabase)
+
+`feinkost_core_schema` (tablas, RLS, funciones `create_order`,
+`update_order_status`, `bump_rate_limit`, `bump_metric`, `prune_rate_limits`) y
+`feinkost_admin_users` (`admin_users` + `is_admin`). El menú está sembrado
+(6 categorías, 23 platos, 11 opciones). Para re-sembrar tras editar `CATS`:
+`npm run sync:menu` imprime el SQL y se pega en el editor SQL de Supabase.
+
 ## Legal y datos del negocio
 
 - **`terminos.html`**: identificación del proveedor, cómo funciona el pedido por
@@ -196,7 +330,7 @@ el navegador los bloqueará (hay tests que verifican la CSP).
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v2`): precachea estilos, JS, logo,
+- **Service worker** (`sw.js`, versión `v3`): precachea estilos, JS, logo,
   iconos, páginas legales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
@@ -228,6 +362,9 @@ el navegador los bloqueará (hay tests que verifican la CSP).
 
 ## CI
 
-`.github/workflows/ci.yml` corre los tests (`npm test`, hoy 47) y el check de
-assets (`npm run check`, que además valida manifest, sitemap, service worker,
-páginas legales, CSP y `vercel.json`) en cada push y PR.
+`.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 75: frontend
++ validación del backend + integración de las funciones `/api` con backend en
+memoria, sin red), el check de assets/CSP (`npm run check`) y el smoke HTTP de
+la API contra `scripts/serve.mjs`. El despliegue lo hace la integración Git de
+Vercel al fusionar a `main` (build estático + funciones `api/**`).

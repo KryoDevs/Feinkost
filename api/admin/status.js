@@ -1,0 +1,39 @@
+/**
+ * POST /api/admin/status — cambia el estado de un pedido.
+ * Requiere admin (X-Admin-Token o sesión Supabase Auth de un admin_users).
+ * Body: { "id": "<uuid>", "status": "confirmed"|"preparing"|"ready"|"delivered"|"cancelled" }
+ */
+import { pgRpc, supaConfigured } from "../../server/supabase.js";
+import { requireAdmin } from "../../server/admin.js";
+import { isUuid } from "../../server/validate.js";
+import { jsonResponse } from "../../server/http.js";
+
+export const config = { runtime: "nodejs" };
+
+const STATUSES = ["pending", "confirmed", "preparing", "ready", "delivered", "cancelled"];
+
+export async function fetch(request) {
+  if (request.method !== "POST") return jsonResponse(405, { error: "method_not_allowed" });
+  const auth = await requireAdmin(request);
+  if (!auth.ok) return jsonResponse(401, { error: "unauthorized", message: "Necesitas iniciar sesión de administración." });
+  if (!supaConfigured()) return jsonResponse(503, { error: "not_configured" });
+
+  let body;
+  try { body = await request.json(); } catch { return jsonResponse(400, { error: "invalid_json" }); }
+  const id = body && body.id;
+  const status = body && body.status;
+  if (!isUuid(id)) return jsonResponse(400, { error: "invalid_id", message: "Id de pedido inválido." });
+  if (!STATUSES.includes(status)) {
+    return jsonResponse(422, { error: "invalid_status", message: `Estados válidos: ${STATUSES.join(", ")}.` });
+  }
+  try {
+    const res = await pgRpc("update_order_status", { p_id: id, p_status: status });
+    if (!res || res.ok === false) return jsonResponse(404, { error: "not_found", message: "No existe ese pedido." });
+    return jsonResponse(200, { ok: true, id, status: res.status, updatedAt: res.updated_at });
+  } catch {
+    return jsonResponse(500, { error: "update_failed" });
+  }
+}
+
+// Forma alternativa documentada por Vercel (Web handler con objeto).
+export default { fetch };

@@ -9,7 +9,7 @@
 <meta property="og:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta property="og:description" content="Handrolls, onigiris, sushi burger, ramen, kimbap y pollo picante en Paillaco. Arma tu pedido y envíalo por WhatsApp.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="og-image.png" data-og-image>
+<meta property="og:image" content="https://feinkost.vercel.app/og-image.png" data-og-image>
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Feinkost Foodtruck — comida asiática en Paillaco">
@@ -17,7 +17,7 @@
 <meta property="og:locale" content="es_CL">
 <meta property="og:site_name" content="Feinkost Foodtruck">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="og-image.png" data-og-image>
+<meta name="twitter:image" content="https://feinkost.vercel.app/og-image.png" data-og-image>
 <meta name="twitter:image:alt" content="Feinkost Foodtruck — comida asiática en Paillaco">
 <meta name="twitter:title" content="Feinkost Foodtruck | Comida asiática en Paillaco">
 <meta name="twitter:description" content="Handrolls, onigiris, sushi burger, ramen y más en Paillaco. Pedidos por WhatsApp.">
@@ -45,7 +45,7 @@
         <a href="#ubicacion">Ubicación</a>
         <a href="#contacto">Contacto</a>
       </div>
-      <button class="cart-btn" id="openCart" type="button" aria-label="Ver tu pedido">Mi pedido <span class="n" id="count" aria-live="polite">0</span></button>
+      <button class="cart-btn" id="openCart" type="button" aria-label="Mi pedido: 0 productos">Mi pedido <span class="n" id="count" aria-live="polite">0</span></button>
     </nav>
   </div>
 </header>
@@ -99,7 +99,8 @@
              placeholder="Buscar plato, ingrediente o variante…" aria-controls="menuList">
     </div>
     <div class="tabs" id="tabs" role="tablist" aria-label="Categorías"></div>
-    <div id="menuList" aria-live="polite"></div>
+    <div id="menuList"></div>
+    <p class="sr" id="menuStatus" role="status"></p>
 
     <div class="feature">
       <div>
@@ -199,6 +200,7 @@
   <div class="drawer-tools"><button type="button" class="linkbtn" id="clearCart">Vaciar pedido</button></div>
   <p class="drawer-pickup"><span data-site="pickupNote">Retiro en el local</span> · Precios en pesos chilenos, IVA incluido</p>
   <div class="sum"><span>Total</span><span id="total">$0</span></div>
+  <div class="order-status" id="orderStatus" hidden aria-live="polite"></div>
   <label for="nm">Nombre</label>
   <input id="nm" placeholder="¿A nombre de quién?" autocomplete="name">
   <label for="nt">Notas para el pedido</label>

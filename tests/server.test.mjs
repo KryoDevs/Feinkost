@@ -1,0 +1,149 @@
+/**
+ * Tests del backend (sin red): validación de pedidos, recálculo de precios,
+ * reglas de seguridad y helpers de autenticación.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { validateOrder, parseLineKey, buildCatalog, findInCatalog, isUuid, LIMITS } from "../server/validate.js";
+import { timingSafeEqual } from "../server/admin.js";
+import { CATS, ALL } from "../app.js";
+
+const body = over => ({ items: [{ key: "r1", qty: 1 }], ...over });
+
+test("validateOrder acepta un pedido simple y calcula el total", () => {
+  const r = validateOrder(body(), CATS);
+  assert.equal(r.ok, true);
+  assert.equal(r.order.total, 4500);
+  assert.equal(r.order.lines.length, 1);
+  assert.equal(r.order.lines[0].label, "California Rolls");
+});
+
+test("validateOrder recalcula variantes y extras (ignora precios del cliente)", () => {
+  const r = validateOrder({
+    items: [
+      { key: "sb1|camaron|cebollin,palta", qty: 2, price: 1 }, // precio falso del cliente
+      { key: "pp1|grande|salsa-blanca", qty: 1 },
+    ],
+  }, CATS);
+  assert.equal(r.ok, true);
+  // sb1 camaron(+1000) cebollin(+500) palta(+700) = 9100 × 2 = 18200
+  // pp1 grande(+2000) salsa-blanca(+1500) = 6500
+  assert.equal(r.order.total, 18200 + 6500);
+  const sb = r.order.lines.find(l => l.itemId === "sb1");
+  assert.equal(sb.unitPrice, 9100);
+  assert.equal(sb.label, "Sushi Burger · Camarón · + Cebollín, Palta");
+  assert.equal(sb.variantName, "Camarón");
+  assert.deepEqual(sb.extras.map(e => e.id).sort(), ["cebollin", "palta"]);
+});
+
+test("validateOrder rechaza pedidos inválidos con códigos claros", () => {
+  const cases = [
+    [{}, "no_items"],
+    [{ items: [] }, "no_items"],
+    [{ items: "x" }, "no_items"],
+    [{ items: [{ key: "r1", qty: 0 }] }, "invalid_qty"],
+    [{ items: [{ key: "r1", qty: -3 }] }, "invalid_qty"],
+    [{ items: [{ key: "r1", qty: 1.5 }] }, "invalid_qty"],
+    [{ items: [{ key: "r1", qty: 100 }] }, "invalid_qty"],
+    [{ items: [{ key: "no-existe", qty: 1 }] }, "invalid_item"],
+    [{ items: [{ key: "../../etc", qty: 1 }] }, "invalid_item"],
+    [{ items: [{ key: "r1", qty: 1 }, { key: "sb1", qty: 1 }] }, "variant_required"],
+    [{ items: [{ key: "sb1|inventada|-", qty: 1 }] }, "variant_required"],
+    [{ items: [{ key: "r1|pollo-mechado|-", qty: 1 }] }, "invalid_variant"],
+    [{ items: [{ key: "sb1|camaron|hack", qty: 1 }] }, "invalid_extra"],
+    [{ items: [{ key: "r1", qty: 1 }], name: "x".repeat(LIMITS.maxName + 1) }, "name_too_long"],
+    [{ items: [{ key: "r1", qty: 1 }], notes: "x".repeat(LIMITS.maxNotes + 1) }, "notes_too_long"],
+    [{ items: [{ key: "r1", qty: 1 }], clientToken: "xx" }, "invalid_token"],
+  ];
+  for (const [b, code] of cases) {
+    const r = validateOrder(b, CATS);
+    assert.equal(r.ok, false, JSON.stringify(b).slice(0, 60));
+    assert.equal(r.error, code, JSON.stringify(b).slice(0, 60));
+    assert.ok(r.message && r.message.length > 3, "mensaje legible");
+  }
+});
+
+test("validateOrder rechaza ítems agotados", () => {
+  const cats = [{ k: "x", n: "X", items: [{ id: "ag", n: "Agotado", p: 1000, available: false }] }];
+  const r = validateOrder({ items: [{ key: "ag", qty: 1 }] }, cats);
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "unavailable");
+});
+
+test("validateOrder fusiona líneas duplicadas y respeta el tope de cantidad", () => {
+  const r = validateOrder({ items: [{ key: "r1", qty: 2 }, { key: "r1", qty: 3 }] }, CATS);
+  assert.equal(r.ok, true);
+  assert.equal(r.order.lines.length, 1);
+  assert.equal(r.order.lines[0].qty, 5);
+  assert.equal(r.order.total, 5 * 4500);
+  const tooMuch = validateOrder({ items: [{ key: "r1", qty: 60 }, { key: "r1", qty: 60 }] }, CATS);
+  assert.equal(tooMuch.ok, false);
+  assert.equal(tooMuch.error, "invalid_qty");
+});
+
+test("validateOrder: total manipulado por el cliente no se usa NUNCA", () => {
+  const r = validateOrder({ items: [{ key: "r1", qty: 1, subtotal: 0 }], total: 0, price: 0 }, CATS);
+  assert.equal(r.ok, true);
+  assert.equal(r.order.total, 4500);
+});
+
+test("parseLineKey y findInCatalog", () => {
+  assert.deepEqual(parseLineKey("r1"), { id: "r1", variant: null, extras: [] });
+  assert.deepEqual(parseLineKey("sb1|camaron|palta,cebollin"), { id: "sb1", variant: "camaron", extras: ["palta", "cebollin"] });
+  assert.equal(parseLineKey("a|b|c|d"), null);
+  assert.equal(parseLineKey(""), null);
+  assert.equal(parseLineKey(null), null);
+  assert.equal(parseLineKey("<script>"), null);
+  assert.equal(findInCatalog(CATS, "sb1").cat.k, "sb");
+  assert.equal(findInCatalog(CATS, "nope"), null);
+});
+
+test("buildCatalog reconstruye el catálogo desde filas de la BD", () => {
+  const cats = buildCatalog({
+    categories: [{ key: "rolls", name: "Rolls", position: 0 }, { key: "vacia", name: "Vacía", position: 1 }],
+    items: [
+      { id: "r1", category_key: "rolls", name: "California", price: 4500, description: "d", img: "california.webp", featured: true, available: true, position: 0 },
+      { id: "sb1", category_key: "rolls", name: "Sushi Burger", price: 6900, description: "d", img: null, featured: false, available: true, position: 1 },
+    ],
+    options: [
+      { id: "camaron", item_id: "sb1", kind: "variant", name: "Camarón", price: 1000, position: 0 },
+      { id: "palta", item_id: "sb1", kind: "extra", name: "Palta", price: 700, position: 0 },
+    ],
+  });
+  assert.equal(cats.length, 1, "categorías vacías se omiten");
+  const [rolls] = cats;
+  assert.equal(rolls.k, "rolls");
+  assert.equal(rolls.items.length, 2);
+  assert.equal(rolls.items[0].featured, true);
+  assert.equal(rolls.items[0].img, "california.webp");
+  assert.equal(rolls.items[1].variants[0].id, "camaron");
+  assert.equal(rolls.items[1].extras[0].p, 700);
+  // El catálogo reconstruido sirve para validar pedidos igual que el de app.js
+  const r = validateOrder({ items: [{ key: "sb1|camaron|palta", qty: 1 }] }, cats);
+  assert.equal(r.ok, true);
+  assert.equal(r.order.total, 6900 + 1000 + 700);
+});
+
+test("isUuid acepta v4 y rechaza basura", () => {
+  assert.equal(isUuid("3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f"), true);
+  assert.equal(isUuid("not-a-uuid"), false);
+  assert.equal(isUuid(""), false);
+  assert.equal(isUuid(null), false);
+  assert.equal(isUuid("3f2b8c1e-9a4d-4f6b-8c2e-1d5a7b9c0e3f; drop table orders"), false);
+});
+
+test("timingSafeEqual compara sin romper por longitud", () => {
+  assert.equal(timingSafeEqual("abc123", "abc123"), true);
+  assert.equal(timingSafeEqual("abc123", "abc124"), false);
+  assert.equal(timingSafeEqual("abc", "abcdef"), false);
+  assert.equal(timingSafeEqual("", ""), true);
+});
+
+test("todos los ítems de ALL se pueden validar contra el catálogo (smoke de coherencia)", () => {
+  for (const it of ALL) {
+    const key = it.variants && it.variants.length ? `${it.id}|${it.variants[0].id}|-` : it.id;
+    const r = validateOrder({ items: [{ key, qty: 1 }] }, CATS);
+    assert.equal(r.ok, true, `falla ${key}: ${r.message}`);
+    assert.equal(r.order.total, it.p + (it.variants?.[0]?.p || 0));
+  }
+});
