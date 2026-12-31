@@ -102,6 +102,18 @@ if (adminToken) {
   ok(metrics.status === 200 && metrics.data?.orders?.total >= 1, `métricas → total=${metrics.data?.orders?.total}`);
   const prom = await call("GET", "/api/admin/metrics?format=prom", null, { "X-Admin-Token": adminToken });
   ok(prom.status === 200 && /feinkost_orders_total \d+/.test(prom.text || ""), "métricas Prometheus");
+  const daily = await call("GET", "/api/admin/metrics?daily=7", null, { "X-Admin-Token": adminToken });
+  ok(daily.status === 200 && Array.isArray(daily.data?.daily?.daily) && daily.data.daily.daily.length === 7, `métricas por día → ${daily.status} (${daily.data?.daily?.daily?.length} días)`);
+  ok(daily.data?.daily?.daily?.some(d => d.orders >= 1), "la serie diaria incluye el pedido de prueba");
+  const menuAdmin = await call("GET", "/api/admin/menu", null, { "X-Admin-Token": adminToken });
+  ok(menuAdmin.status === 200 && Array.isArray(menuAdmin.data?.items) && menuAdmin.data.items.length >= 10, `menú (admin) → ${menuAdmin.status} (${menuAdmin.data?.items?.length} platos)`);
+  const probe = menuAdmin.data?.items?.find(i => i.id === "r1") || menuAdmin.data?.items?.[0];
+  if (probe) {
+    const off = await call("POST", "/api/admin/menu", { id: probe.id, available: false }, { "X-Admin-Token": adminToken });
+    ok(off.status === 200 && off.data?.available === false, `marcar agotado → ${off.status}`);
+    const on = await call("POST", "/api/admin/menu", { id: probe.id, available: true }, { "X-Admin-Token": adminToken });
+    ok(on.status === 200 && on.data?.available === true, `volver a disponible → ${on.status}`);
+  }
   const badSt = await call("POST", "/api/admin/status", { id, status: "inventado" }, { "X-Admin-Token": adminToken });
   ok(badSt.status === 422, `estado inválido → 422`);
   const inbox = await call("GET", "/api/admin/feedback?limit=5", null, { "X-Admin-Token": adminToken });

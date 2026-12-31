@@ -4,6 +4,7 @@
  */
 import { pgGet, supaConfigured } from "../../server/supabase.js";
 import { requireAdmin } from "../../server/admin.js";
+import { toItemsArray } from "../../server/validate.js";
 import { jsonResponse } from "../../server/http.js";
 
 export const config = { runtime: "nodejs" };
@@ -36,7 +37,7 @@ export async function fetch(request) {
         status: o.status,
         name: o.name,
         notes: o.notes,
-        items: Array.isArray(o.items) ? o.items.map(l => ({ label: l.label, qty: l.qty, subtotal: l.subtotal })) : [],
+        items: toItemsArray(o.items).map(l => ({ label: l.label, qty: l.qty, subtotal: l.subtotal })),
         total: o.total,
         pickupTime: o.pickup_time || null,
         paymentMethod: o.payment_method || null,

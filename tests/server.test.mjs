@@ -295,11 +295,30 @@ test("readJson acota el cuerpo antes de parsear (tamaño declarado y real)", asy
 
 test("pgRpc solo permite las RPC de la lista cerrada", async () => {
   const { pgRpc, RPC_ALLOWED } = await import("../server/supabase.js");
-  for (const fn of ["create_order", "get_metrics", "bump_rate_limit", "mark_feedback_handled"]) {
+  for (const fn of ["create_order", "get_metrics", "bump_rate_limit", "mark_feedback_handled", "get_metrics_daily", "set_menu_availability"]) {
     assert.ok(RPC_ALLOWED.has(fn), `RPC_ALLOWED debe incluir ${fn}`);
   }
   await assert.rejects(() => pgRpc("drop_everything", {}), /RPC no permitida/);
   await assert.rejects(() => pgRpc("create_order; drop table orders", {}), /RPC no permitida/);
+});
+
+test("normalizeDaily tolera respuestas incompletas y coacciona tipos", async () => {
+  const { normalizeDaily } = await import("../api/admin/metrics.js");
+  const vacio = normalizeDaily(null);
+  assert.deepEqual(vacio.daily, []);
+  assert.deepEqual(vacio.topItems, []);
+  assert.equal(vacio.avgTicketCLP, 0);
+  const parcial = normalizeDaily({
+    days: "14",
+    daily: [{ date: "2026-12-31T00:00:00", orders: "3", revenueCLP: "12000", cancelled: "1" }, { nope: true }],
+    topItems: [{ name: "Sushi Burger", qty: "2", revenueCLP: "14800" }, null],
+    avgTicketCLP: "6000",
+  });
+  assert.equal(parcial.days, 14);
+  assert.equal(parcial.daily.length, 1);
+  assert.deepEqual(parcial.daily[0], { date: "2026-12-31", orders: 3, revenueCLP: 12000, cancelled: 1 });
+  assert.deepEqual(parcial.topItems, [{ name: "Sushi Burger", qty: 2, revenueCLP: 14800 }]);
+  assert.equal(parcial.avgTicketCLP, 6000);
 });
 
 test("normalizeMetrics tolera respuestas incompletas de get_metrics", async () => {
@@ -313,4 +332,22 @@ test("normalizeMetrics tolera respuestas incompletas de get_metrics", async () =
   assert.equal(parcial.orders.byStatus.ready, 2);
   assert.equal(parcial.feedback.byKind.praise, 1);
   assert.equal(parcial.counters.orders_created, 3);
+});
+
+test("toItemsArray desenvuelve items doble codificados (string JSON dentro de jsonb)", async () => {
+  const { toItemsArray } = await import("../server/validate.js");
+  const lines = [{ label: "California Rolls", qty: 2, subtotal: 9000 }];
+  assert.deepEqual(toItemsArray(lines), lines, "array normal");
+  assert.deepEqual(toItemsArray(JSON.stringify(lines)), lines, "un string JSON → array");
+  assert.deepEqual(toItemsArray(JSON.stringify(JSON.stringify(lines))), lines, "doble string");
+  assert.deepEqual(toItemsArray(null), []);
+  assert.deepEqual(toItemsArray("no es json"), []);
+  assert.deepEqual(toItemsArray({}), []);
+});
+
+test("create_order se llama con el array real de líneas (no JSON.stringify)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../api/orders.js", import.meta.url), "utf8");
+  assert.match(src, /p_items: order\.lines,/);
+  assert.doesNotMatch(src, /JSON\.stringify\(order\.lines\)/);
 });

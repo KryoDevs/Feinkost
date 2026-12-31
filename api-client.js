@@ -67,7 +67,8 @@ export async function getOrder(id) {
   const r = await request(`/api/order?id=${encodeURIComponent(id)}`, { method: "GET" }, 6000);
   if (r.unavailable) return { ok: false, unavailable: true };
   if (r.ok && r.data && r.data.ok) return { ok: true, ...r.data };
-  return { ok: false, status: r.status, error: r.data?.error || "request_failed" };
+  // 404: el pedido ya no existe → no tiene sentido seguir consultándolo
+  return { ok: false, status: r.status, notFound: r.status === 404, error: r.data?.error || "request_failed" };
 }
 
 /** Catálogo desde el servidor (BD). Devuelve null si no está disponible. */
@@ -96,6 +97,28 @@ export async function sendFeedback(payload) {
     error: r.data?.error || "request_failed",
     message: r.data?.message || "No pudimos enviar tu opinión. Intenta de nuevo.",
   };
+}
+
+/**
+ * Consulta de estado con sondeo: espera a que el pedido cambie de estado
+ * (máx. `waitsMs`). La usan el aviso del panel y la prueba de humo.
+ * @param {string} id  UUID del pedido
+ * @param {{since?: string, waitsMs?: number, intervalMs?: number}} opts
+ */
+export async function waitForOrderChange(id, { since = "", waitsMs = 20000, intervalMs = 3000 } = {}) {
+  const until = Date.now() + waitsMs;
+  let last = null;
+  while (Date.now() < until) {
+    const r = await getOrder(id);
+    if (r.ok) {
+      last = r;
+      if (since && r.status !== since) return { ...r, changed: true };
+    } else if (r.notFound) {
+      return { ok: false, notFound: true };
+    }
+    await new Promise(res => setTimeout(res, intervalMs));
+  }
+  return last ? { ...last, changed: false, timedOut: true } : { ok: false, timedOut: true };
 }
 
 /** Convierte el carrito en memoria ({clave:cantidad}) al payload de la API. */

@@ -5,8 +5,12 @@
  *   que el usuario esté en admin_users.
  * - Lista pedidos con GET /api/admin/orders (Bearer del access_token).
  * - Cambia estado con POST /api/admin/status.
- * - Métricas con GET /api/admin/metrics.
+ * - Métricas con GET /api/admin/metrics (?daily=14 para la serie por día).
  * - Buzón de opiniones con GET/POST /api/admin/feedback.
+ * - Menú: disponibilidad en caliente con GET/POST /api/admin/menu.
+ * - Se actualiza solo cada 25 s, avisa de pedidos nuevos (sonido, título y
+ *   notificación si la pestaña está en segundo plano) e imprime la comanda.
+ * - Cierra la sesión tras 20 min de inactividad.
  * - Tema claro/noche con el mismo botón y la misma lógica que la portada.
  */
 import { setupTheme } from "./theme.js";
@@ -37,6 +41,23 @@ let refreshToken = null;
 let expiresAt = 0;
 let refreshing = null; // promesa única: evita rotar el refresh_token dos veces a la vez
 let filter = "";
+
+/* ---------- Automatización, avisos y sesión inactiva ---------- */
+const AUTO_MS = 25000;           // auto-actualización del panel
+const IDLE_MS = 20 * 60 * 1000;  // cierre por inactividad
+const IDLE_WARN_MS = 60 * 1000;  // aviso antes de cerrar
+const NOTIFY_KEY = "feinkost.admin.notifyAsk";
+const TITLE_BASE = "Panel del local | Feinkost";
+
+let autoTimer = null;      // intervalo de auto-actualización
+let seenPending = null;    // Set de ids de pedidos recibidos ya conocidos (null = primera carga)
+let freshIds = new Set();  // ids llegados en la última carga (se resaltan)
+let loading = false;       // hay una carga en curso
+let reloadQueued = false;  // llegó otra carga mientras había una en curso
+let titleTimer = null;     // parpadeo del título con pedidos nuevos
+let titleVisHandler = null; // listener de visibilidad que limpia el título
+let idleTimer = null;      // temporizador de inactividad
+let idleWarnTimer = null;
 
 /* ---------- Sesión ----------
  * Se guarda en sessionStorage (no en localStorage): caduca al cerrar la
@@ -196,7 +217,8 @@ function renderOrders(orders) {
     const lines = o.items.map(l => `<li>${l.qty}× ${esc(l.label)} <span>${fmt(l.subtotal)}</span></li>`).join("");
     const actions = st.next.map(s =>
       `<button type="button" class="tab admin-act${s === "cancelled" ? " admin-act-cancel" : ""}" data-id="${esc(o.id)}" data-status="${s}">${ACTION_LABEL[s]}</button>`).join("");
-    return `<article class="admin-order" data-order="${esc(o.id)}">
+    const isNew = freshIds.has(o.id);
+    return `<article class="admin-order${isNew ? " admin-new" : ""}" data-order="${esc(o.id)}">
       <div class="admin-order-head">
         <b class="os-code">#${esc(o.shortCode)}</b>
         <span class="os-badge" data-os="${esc(o.status)}">${esc(st.label)}</span>
@@ -209,7 +231,10 @@ function renderOrders(orders) {
         ${o.pickupTime ? `<span class="admin-order-pickup">Retiro ${esc(o.pickupTime)}</span>` : ""}
         ${o.notes ? `<span class="admin-order-notes">Notas: ${esc(o.notes)}</span>` : ""}
       </div>
-      <div class="admin-acts">${actions || `<span class="admin-done">Pedido cerrado</span>`}</div>
+      <div class="admin-acts">
+        ${actions}
+        <button type="button" class="tab admin-act admin-act-print" data-print="${esc(o.id)}" aria-label="Imprimir comanda del pedido #${esc(o.shortCode)}">Imprimir comanda</button>
+      </div>
     </article>`;
   }).join("");
 }
@@ -243,7 +268,271 @@ function renderFeedback(items) {
   }).join("");
 }
 
+/* ---------- Métricas por día (serie, top de platos, ticket promedio) ---------- */
+function renderDaily(d) {
+  const bars = $("#dailyBars");
+  const meta = $("#dailyMeta");
+  const top = $("#topItems");
+  if (!bars || !meta || !top) return;
+  const daily = Array.isArray(d?.daily) ? d.daily : [];
+  if (!daily.length) {
+    bars.innerHTML = `<p class="empty">Sin datos todavía.</p>`;
+    meta.textContent = "";
+    top.innerHTML = `<li class="empty">Sin pedidos en la ventana.</li>`;
+    return;
+  }
+  const max = Math.max(1, ...daily.map(x => x.revenueCLP));
+  bars.innerHTML = daily.map(x => {
+    // Altura relativa al día de más ventas, redondeada a múltiplos de 5 (clases CSS)
+    const pct = x.revenueCLP > 0 ? Math.min(100, Math.max(5, Math.round((x.revenueCLP / max) * 100 / 5) * 5)) : 5;
+    const label = x.date.slice(8, 10) + "/" + x.date.slice(5, 7);
+    return `<span class="admin-day" title="${esc(x.date)}: ${x.orders} pedidos, ${fmt(x.revenueCLP)}">
+      <i class="admin-day-bar" data-w="${pct}"></i><small>${esc(label)}</small></span>`;
+  }).join("");
+  const totalRevenue = daily.reduce((a, x) => a + x.revenueCLP, 0);
+  const totalOrders = daily.reduce((a, x) => a + x.orders, 0);
+  meta.textContent = `${d.days || daily.length} días · ${totalOrders} pedidos · ${fmt(totalRevenue)} · ticket promedio ${fmt(d.avgTicketCLP || 0)}`;
+  if (d.topItems?.length) {
+    top.innerHTML = d.topItems.map(i =>
+      `<li>${esc(i.name)} <span>${i.qty}× · ${fmt(i.revenueCLP)}</span></li>`).join("");
+  } else {
+    top.innerHTML = `<li class="empty">Sin pedidos en la ventana.</li>`;
+  }
+}
+
+/* ---------- Menú: disponibilidad en caliente ---------- */
+function renderMenuAdmin(items) {
+  const box = $("#menuList");
+  if (!box) return;
+  if (!items.length) {
+    box.innerHTML = `<p class="empty">No hay platos en la carta.</p>`;
+    return;
+  }
+  box.innerHTML = items.map(it => {
+    const av = it.available !== false;
+    return `<div class="menu-admin-row" data-available="${av ? "1" : "0"}">
+      <div>
+        <b>${esc(it.name)}</b>
+        <small>${esc(it.categoryName || "")} · ${fmt(it.price)}</small>
+      </div>
+      <button type="button" class="tab admin-act${av ? "" : " admin-act-cancel"}" data-menu="${esc(it.id)}" data-available="${av ? "0" : "1"}">${av ? "Marcar agotado" : "Volver a disponible"}</button>
+    </div>`;
+  }).join("");
+}
+
+async function loadMenuAdmin() {
+  try {
+    $("#menuErr").hidden = true;
+    const res = await api("/api/admin/menu");
+    renderMenuAdmin(res.items || []);
+  } catch (e) {
+    const err = $("#menuErr");
+    err.textContent = e.message;
+    err.hidden = false;
+  }
+}
+
+async function setMenuAvailable(id, available) {
+  try {
+    $("#menuErr").hidden = true;
+    await api("/api/admin/menu", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, available }),
+    });
+    await loadMenuAdmin();
+  } catch (e) {
+    const err = $("#menuErr");
+    err.textContent = e.message;
+    err.hidden = false;
+  }
+}
+
+/* ---------- Avisos de pedidos nuevos ---------- */
+/** Campanita breve con WebAudio (sin archivos). Silencio si el sistema pide reducción de movimiento. */
+function chime() {
+  try {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") ctx.resume().catch(() => {});
+    const now = ctx.currentTime;
+    [880, 1320].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const t0 = now + i * 0.16;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+    });
+    // Cerrar el contexto al terminar (evita acumular contextos de audio)
+    setTimeout(() => { try { ctx.close(); } catch {} }, 900);
+  } catch { /* sin audio: el aviso visual sigue */ }
+}
+
+/** Pide permiso de notificaciones (solo en el primer login, sin insistir). */
+function askNotifyOnce() {
+  try {
+    if (!("Notification" in window)) return;
+    if (Notification.permission !== "default") return;
+    if (localStorage.getItem(NOTIFY_KEY)) return;
+    localStorage.setItem(NOTIFY_KEY, "1");
+    const p = Notification.requestPermission();
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  } catch {}
+}
+
+function notifyNewOrders(newOnes) {
+  const n = newOnes.length;
+  if (!n) return;
+  chime();
+  // Título de la pestaña: "2 pedidos nuevos · Panel del local"
+  clearInterval(titleTimer);
+  if (titleVisHandler) { document.removeEventListener("visibilitychange", titleVisHandler); titleVisHandler = null; }
+  const label = `${n} pedido${n > 1 ? "s" : ""} nuevo${n > 1 ? "s" : ""}`;
+  let on = true;
+  titleTimer = setInterval(() => {
+    document.title = on ? `${label} · ${TITLE_BASE}` : TITLE_BASE;
+    on = !on;
+  }, 1200);
+  document.title = `${label} · ${TITLE_BASE}`;
+  // Notificación del sistema si la pestaña no está visible
+  try {
+    if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+      const last = newOnes[0];
+      new Notification(`${label} · Feinkost`, {
+        body: `#${last.shortCode || ""} · ${fmt(last.total)}${last.pickupTime ? " · retiro " + last.pickupTime : ""}`,
+        tag: "feinkost-orders",
+      });
+    }
+  } catch {}
+  // Se limpia el resaltado en cuanto el usuario mira la pestaña
+  titleVisHandler = () => {
+    if (document.hidden) return;
+    clearInterval(titleTimer);
+    titleTimer = null;
+    document.title = TITLE_BASE;
+    freshIds = new Set();
+    document.removeEventListener("visibilitychange", titleVisHandler);
+    titleVisHandler = null;
+  };
+  document.addEventListener("visibilitychange", titleVisHandler);
+}
+
+/** Punto de entrada de una lista de pedidos: detecta los nuevos y repinta.
+ *  `track` = la lista trae TODOS los pedidos recibidos (sin filtro o filtro
+ *  "pending"): solo entonces se puede detectar un pedido nuevo con fiabilidad. */
+function applyOrders(list, { track = false } = {}) {
+  if (track) {
+    const pending = list.filter(o => o.status === "pending");
+    const ids = new Set(pending.map(o => o.id));
+    if (seenPending === null) {
+      seenPending = ids; // primera carga: no hay "nuevos"
+      freshIds = new Set();
+    } else {
+      const fresh = [...ids].filter(id => !seenPending.has(id));
+      if (fresh.length) {
+        freshIds = new Set(fresh);
+        notifyNewOrders(fresh.map(id => pending.find(o => o.id === id)).filter(Boolean));
+      }
+      seenPending = ids;
+    }
+  }
+  renderOrders(list);
+}
+
+/* ---------- Auto-actualización y sesión inactiva ---------- */
+function setLiveState(on) {
+  const el = $("#liveState");
+  if (!el) return;
+  el.dataset.state = on ? "on" : "off";
+  el.textContent = on ? `Auto-actualización: cada ${Math.round(AUTO_MS / 1000)} s` : "Auto-actualización: apagada";
+}
+
+function startAuto() {
+  stopAuto();
+  autoTimer = setInterval(() => {
+    if (document.hidden) return; // sin pestaña visible no se consulta
+    if (loading) return;         // ya hay una carga en curso
+    loadAll({ silent: true });
+  }, AUTO_MS);
+  setLiveState(true);
+}
+function stopAuto() {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  setLiveState(false);
+  clearInterval(titleTimer);
+  titleTimer = null;
+  document.title = TITLE_BASE;
+}
+
+function resetIdle() {
+  if (!token) return;
+  clearTimeout(idleTimer);
+  clearTimeout(idleWarnTimer);
+  idleWarnTimer = setTimeout(() => {
+    if (token) { toast("Tu sesión se cerrará en 1 minuto por inactividad."); }
+  }, IDLE_MS - IDLE_WARN_MS);
+  idleTimer = setTimeout(() => {
+    if (!token) return;
+    toast("Sesión cerrada por inactividad.");
+    logout();
+  }, IDLE_MS);
+}
+function stopIdle() {
+  clearTimeout(idleTimer);
+  clearTimeout(idleWarnTimer);
+  idleTimer = null;
+  idleWarnTimer = null;
+}
+
+/** Aviso breve no bloqueante (toast propio del panel). */
+let toastT = null;
+function toast(msg) {
+  let wrap = $("#adminToastWrap");
+  if (!wrap) {
+    wrap = document.createElement("div");
+    wrap.id = "adminToastWrap";
+    wrap.className = "toast-wrap";
+    wrap.setAttribute("role", "status");
+    wrap.setAttribute("aria-live", "polite");
+    wrap.setAttribute("aria-atomic", "true");
+    const p = document.createElement("p");
+    p.className = "toast";
+    wrap.appendChild(p);
+    document.body.appendChild(wrap);
+  }
+  const el = wrap.firstElementChild;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+/** Imprime la comanda de un pedido (o de todos los visibles si no se pasa id). */
+function printComanda(id) {
+  document.body.classList.add("printing");
+  document.querySelectorAll(".admin-order").forEach(el => {
+    el.classList.toggle("printing", !id || el.dataset.order === id);
+  });
+  const cleanup = () => {
+    document.body.classList.remove("printing");
+    document.querySelectorAll(".admin-order.printing").forEach(el => el.classList.remove("printing"));
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  window.print();
+  setTimeout(cleanup, 1000); // Safari antiguo no siempre dispara afterprint
+}
+
 async function loadFeedback() {
+
   try {
     $("#inboxErr").hidden = true;
     const res = await api("/api/admin/feedback?limit=50");
@@ -258,6 +547,8 @@ async function loadFeedback() {
 async function setFeedbackHandled(id, handled) {
   try {
     $("#inboxErr").hidden = true;
+    const btn = document.querySelector(`button[data-fb="${id}"]`);
+    if (btn) btn.setAttribute("aria-busy", "true");
     await api("/api/admin/feedback", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -272,26 +563,41 @@ async function setFeedbackHandled(id, handled) {
 }
 
 /* ---------- Datos ---------- */
-async function loadAll() {
+/** Carga todo el panel. `silent` = auto-actualización: no muestra el error
+ *  en pantalla (se reintenta en el siguiente ciclo) y no rearma los avisos. */
+async function loadAll({ silent = false } = {}) {
+  if (loading) { reloadQueued = true; return; }
+  loading = true;
   try {
-    $("#panelErr").hidden = true;
-    const [metrics, orders] = await Promise.all([
+    if (!silent) $("#panelErr").hidden = true;
+    const [metrics, orders, daily] = await Promise.all([
       api("/api/admin/metrics"),
       api(`/api/admin/orders?limit=50${filter ? `&status=${filter}` : ""}`),
+      api("/api/admin/metrics?daily=14").catch(() => null),
     ]);
     renderMetrics(metrics);
-    renderOrders(orders.orders || []);
+    // Con filtro "entregados"/"cancelados" la lista no trae los recibidos:
+    // no se puede concluir que un pedido sea nuevo.
+    applyOrders(orders.orders || [], { track: filter === "" || filter === "pending" });
+    if (daily?.daily) renderDaily(daily.daily);
     await loadFeedback();
+    await loadMenuAdmin();
   } catch (e) {
-    const err = $("#panelErr");
-    err.textContent = e.message;
-    err.hidden = false;
+    if (!silent) {
+      const err = $("#panelErr");
+      err.textContent = e.message;
+      err.hidden = false;
+    }
+  } finally {
+    loading = false;
+    if (reloadQueued) { reloadQueued = false; loadAll(); }
   }
 }
 
-async function setStatus(id, status) {
+async function setStatus(id, status, btn = null) {
   try {
     $("#panelErr").hidden = true;
+    if (btn) btn.setAttribute("aria-busy", "true");
     await api("/api/admin/status", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -302,6 +608,8 @@ async function setStatus(id, status) {
     const err = $("#panelErr");
     err.textContent = e.message;
     err.hidden = false;
+  } finally {
+    if (btn) btn.removeAttribute("aria-busy");
   }
 }
 
@@ -320,7 +628,17 @@ function logout() {
   refreshToken = null;
   expiresAt = 0;
   clearSession();
+  stopAuto();
+  stopIdle();
+  if (titleVisHandler) { document.removeEventListener("visibilitychange", titleVisHandler); titleVisHandler = null; }
+  seenPending = null;
+  freshIds = new Set();
   showLogin();
+}
+/** Tras entrar (o al restaurar la sesión): arranca la automatización y la cuenta de inactividad. */
+function startPanelAutomation() {
+  startAuto();
+  resetIdle();
 }
 
 /* ---------- Eventos ---------- */
@@ -344,6 +662,8 @@ function init() {
       await api("/api/admin/metrics");
       applySession(session);
       showLoggedIn();
+      askNotifyOnce();
+      startPanelAutomation();
       await loadAll();
     } catch (ex) {
       token = null;
@@ -360,7 +680,9 @@ function init() {
 
   $("#logout").addEventListener("click", logout);
 
-  $("#refresh").addEventListener("click", loadAll);
+  $("#refresh").addEventListener("click", () => loadAll());
+  $("#dailyRefresh")?.addEventListener("click", () => loadAll());
+  $("#menuRefresh")?.addEventListener("click", () => loadMenuAdmin());
 
   document.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => {
     filter = b.dataset.filter;
@@ -371,14 +693,37 @@ function init() {
   }));
 
   $("#orders").addEventListener("click", e => {
+    const printBtn = e.target.closest("button[data-print]");
+    if (printBtn) { printComanda(printBtn.dataset.print); return; }
     const b = e.target.closest("button[data-status]");
-    if (b) setStatus(b.dataset.id, b.dataset.status);
+    if (b) setStatus(b.dataset.id, b.dataset.status, b);
   });
 
-  $("#inboxRefresh").addEventListener("click", loadAll);
+  $("#menuList")?.addEventListener("click", e => {
+    const b = e.target.closest("button[data-menu]");
+    if (b) setMenuAvailable(b.dataset.menu, b.dataset.available === "1");
+  });
+
+  $("#inboxRefresh").addEventListener("click", () => loadAll());
   $("#feedbackList").addEventListener("click", e => {
     const b = e.target.closest("button[data-fb]");
     if (b) setFeedbackHandled(b.dataset.fb, b.dataset.handled === "1");
+  });
+
+  // Inactividad: cualquier actividad reinicia la cuenta (si hay sesión)
+  ["pointerdown", "keydown", "focusin", "scroll"].forEach(ev =>
+    document.addEventListener(ev, () => resetIdle(), { passive: true }));
+  // Al volver a la pestaña: refrescar en el acto
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !token) return;
+    if (!loading) loadAll({ silent: true });
+  });
+  // Atajo: Ctrl/Cmd+P imprime con el mismo modo comanda (los pedidos visibles)
+  document.addEventListener("keydown", e => {
+    if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p")) return;
+    if (!token || document.body.classList.contains("printing")) return;
+    e.preventDefault();
+    printComanda(null);
   });
 
   // Sesión guardada → entra directo (si el access_token venció, api() lo
@@ -387,6 +732,7 @@ function init() {
   if (s) {
     applySession(s);
     showLoggedIn();
+    startPanelAutomation();
     loadAll();
   } else {
     showLogin();

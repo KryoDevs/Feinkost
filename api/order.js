@@ -4,7 +4,7 @@
  * estado, total, líneas y fechas. No expone nombre/notas/token.
  */
 import { pgGet, supaConfigured } from "../server/supabase.js";
-import { isUuid } from "../server/validate.js";
+import { isUuid, toItemsArray } from "../server/validate.js";
 import { jsonResponse } from "../server/http.js";
 
 export const config = { runtime: "nodejs" };
@@ -32,7 +32,7 @@ export async function fetch(request) {
       createdAt: o.created_at,
       updatedAt: o.updated_at,
       pickupTime: o.pickup_time || null,
-      lines: Array.isArray(o.items) ? o.items.map(l => ({ label: l.label, qty: l.qty, subtotal: l.subtotal })) : [],
+      lines: toItemsArray(o.items).map(l => ({ label: l.label, qty: l.qty, subtotal: l.subtotal })),
     });
   } catch {
     return jsonResponse(500, { error: "lookup_failed", message: "No pudimos consultar tu pedido." });
