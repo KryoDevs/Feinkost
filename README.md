@@ -7,16 +7,26 @@ sin build step — HTML, CSS y un módulo ES de lógica.
 ## Estructura
 
 ```
-index.html                 markup (sin CSS ni script inline)
+index.html                 portada (sin CSS ni script inline salvo JSON-LD vacío)
+terminos.html              términos y condiciones (Ley 19.496)
+privacidad.html            política de privacidad (Leyes 19.628 y 21.719)
 styles.css                 todos los estilos
-app.js                     configuración (SITE), lógica: menú, carrito, drawer, WhatsApp
+app.js                     configuración (SITE, CATS) y lógica: menú, carrito, drawer, WhatsApp
 photos/                    fotos reales de los platos (WebP optimizado)
-logo.png                   logo / favicon / og:image (PNG 512×512)
+logo.png                   logo / favicon (PNG 512×512)
+og-image.png               imagen social 1200×630
+icon-192.png, icon-512.png, apple-touch-icon.png
+manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
+sw.js                      service worker (precache + offline básico), versión v2
+robots.txt, sitemap.xml    SEO técnico
+vercel.json                deploy estático + caché + CSP y cabeceras de seguridad
+LICENSE.md                 licencia de uso (un negocio; no incluye marca/fotos)
+GUIA_ADAPTACION.md         cómo reutilizar la plantilla en otro negocio
 tests/app.test.mjs         tests unitarios (node:test, sin dependencias)
 scripts/
-  serve.mjs                servidor statico local
-  check-assets.mjs         verifica que todos los assets referenciados existan
-  generate-placeholders.mjs genera placeholders SVG de fotos y logo
+  serve.mjs                servidor estático local (mismas cabeceras que producción)
+  check-assets.mjs         verifica assets, manifest, sitemap, sw, legales, CSP
+  generate-placeholders.mjs genera placeholders SVG (heredado; sin uso actual)
 ```
 
 ## Comenzar
@@ -123,6 +133,56 @@ un refresh no lo borra. Para limpiarlo desde la terminal:
 localStorage.removeItem("feinkost.cart.v2")
 ```
 
+## Legal y datos del negocio
+
+- **`terminos.html`**: identificación del proveedor, cómo funciona el pedido por
+  WhatsApp, precios en CLP **con IVA incluido**, boleta, pago (efectivo o
+  transferencia), retiro, retracto en comida preparada, alérgenos, garantía y
+  reclamos (Ley 19.496).
+- **`privacidad.html`**: qué datos se tratan (pedido por WhatsApp, carrito en
+  `localStorage`, registros técnicos del hosting), finalidades, terceros
+  (WhatsApp/Meta, Vercel, Google Maps, Waze, Instagram), conservación,
+  derechos (Leyes 19.628 y 21.719) y que **no hay cookies de analítica**.
+- Ambas páginas están enlazadas en el **footer** y en el **carrito**, antes del
+  botón de enviar; tienen `canonical`, `robots` y están en `sitemap.xml` y en
+  el `PRECACHE` del service worker.
+- **Titular**: el sitio se publica a nombre de «Feinkost Foodtruck» sin RUT ni
+  razón social. Si más adelante formalizas el negocio, agrega nombre/razón
+  social, RUT y giro en ambas páginas (y en `SITE` si lo usas en el footer).
+- Los textos son una base razonable según las leyes chilenas a la fecha
+  (diciembre 2026), **no asesoría legal**: revísalos si cambias de modelo
+  (delivery propio, pagos en línea, alcohol, cuentas de usuario).
+- **Licencia**: ver `LICENSE.md` (uso en un negocio; no incluye marca ni fotos).
+  Para reutilizar la plantilla en otro negocio, sigue `GUIA_ADAPTACION.md`.
+
+## Seguridad y cabeceras
+
+`vercel.json` aplica a todas las rutas: `Content-Security-Policy` **estricta**
+(`script-src 'self'; style-src 'self'` — sin `unsafe-inline`; todos los scripts
+y estilos son archivos externos, incluido `legal.js` para las páginas legales),
+`img-src` incluye el dominio de producción, `form-action` permite `wa.me`,
+`object-src 'none'`, `frame-ancestors 'self'`; además `X-Content-Type-Options`,
+`Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` y
+`Strict-Transport-Security`. `scripts/serve.mjs` envía las mismas cabeceras en
+local. Si agregas scripts, fuentes o imágenes externas, **actualiza la CSP** o
+el navegador los bloqueará (hay tests que verifican la CSP).
+
+## Conversión y experiencia de pedido
+
+- **Estado «Abierto ahora / Cerrado»** calculado en la zona `America/Santiago`
+  desde `SITE.hours`, con detalle («Cierra a las 10:30 p. m.», «Abre mañana a
+  las 10:00 a. m.»), en la barra de datos y en la sección de ubicación; se
+  refresca cada minuto.
+- **Mensaje de pedido completo**: incluye `Entrega: Retiro en el local` y
+  `Pago: Efectivo o transferencia` desde `SITE`, además de total, nombre y notas.
+- **Editar opciones** de una línea del carrito sin borrarla (reabre el
+  configurador en modo edición y conserva la cantidad).
+- **Deshacer** al vaciar el pedido (toast con acción, sin `confirm()`).
+- **JSON-LD con menú completo** (`hasOfferCatalog`): categorías, platos con
+  precio CLP, variantes y extras, y disponibilidad.
+- El nombre y las notas **no se borran** al enviar (por si el usuario cancela en
+  WhatsApp).
+
 ## SEO, PWA y rendimiento
 
 - **Metadatos sociales**: Open Graph y Twitter Card en `index.html`, con
@@ -133,18 +193,19 @@ localStorage.removeItem("feinkost.cart.v2")
   `sameAs` (Instagram y WhatsApp) y una `OrderAction` que apunta al chat de
   WhatsApp. Se regenera solo desde `SITE`.
 - **PWA instalable**: `manifest.webmanifest` (nombre, colores, `standalone`,
-  iconos 192/512 y maskable) + `apple-touch-icon.png`. El botón «Instalar
-  aplicación» aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`): precachea estilos, JS, logo, iconos y todas las
-  fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
+  `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
+  «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
+  aparece cuando el navegador dispara `beforeinstallprompt`.
+- **Service worker** (`sw.js`, versión `v2`): precachea estilos, JS, logo,
+  iconos, páginas legales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
     `sw.js` (p. ej. a `v2`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).
-- **SEO técnico**: `robots.txt` (allow total + sitemap) y `sitemap.xml` con la
-  portada y las secciones principales.
+- **SEO técnico**: `robots.txt` (allow total + sitemap), `sitemap.xml` (portada
+  + páginas legales), `canonical`, `lang="es-CL"` y `og:locale` es_CL.
 - **Caché HTTP en Vercel** (`vercel.json`): HTML, `sw.js` y manifest se
   revalidan siempre; `app.js`/`styles.css` 5 minutos; fotos e iconos 1 día con
   `stale-while-revalidate` de 7 días. Al desplegar, el service worker antiguo
@@ -167,5 +228,6 @@ localStorage.removeItem("feinkost.cart.v2")
 
 ## CI
 
-`.github/workflows/ci.yml` corre los tests y el check de assets en cada push
-y PR.
+`.github/workflows/ci.yml` corre los tests (`npm test`, hoy 47) y el check de
+assets (`npm run check`, que además valida manifest, sitemap, service worker,
+páginas legales, CSP y `vercel.json`) en cada push y PR.

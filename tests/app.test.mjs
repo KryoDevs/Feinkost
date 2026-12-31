@@ -397,7 +397,8 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v1"/);
+  assert.match(sw, /const VERSION = "v2"/);
+  assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
   assert.match(sw, /url\.origin !== self\.location\.origin/);
@@ -425,4 +426,204 @@ test("vercel.json define cabeceras de caché para HTML, JS/CSS, fotos e iconos",
   assert.match(bySource["/styles.css"][0].value, /max-age=300/);
   assert.match(bySource["/photos/(.*)"][0].value, /max-age=86400/);
   assert.match(bySource["/sw.js"].find(h => h.key === "Cache-Control").value, /max-age=0/);
+});
+
+/* ===== Fase 7: legal, conversión y pulido ===== */
+import {
+  privacyUrl, termsUrl, localeLine, hoursInline, parseHM, fmtTime,
+  openStatus, statusLabel, statusDetail, buildOfferCatalog,
+} from "../app.js";
+
+test("páginas legales: existen, están enlazadas desde index y son coherentes", async () => {
+  const { readFile, stat } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /href="terminos\.html"/);
+  assert.match(html, /href="privacidad\.html"/);
+  assert.match(html, /<html lang="es-CL">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/feinkost\.vercel\.app\/">/);
+  assert.equal(privacyUrl(), `${SITE.siteUrl}/privacidad.html`);
+  assert.equal(termsUrl(), `${SITE.siteUrl}/terminos.html`);
+
+  for (const [file, needle] of [["terminos.html", "Términos y condiciones"], ["privacidad.html", "Política de privacidad"]]) {
+    const doc = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.ok((await stat(new URL(`../${file}`, import.meta.url))).size > 2000, `${file} tiene contenido`);
+    assert.ok(doc.includes(needle), `${file} tiene su título`);
+    assert.match(doc, /<link rel="canonical" href="https:\/\/feinkost\.vercel\.app\/(terminos|privacidad)\.html">/);
+    assert.match(doc, /href="index\.html"/);
+    assert.match(doc, /rel="stylesheet" href="styles\.css"/);
+    assert.doesNotMatch(doc, /<style>|style="/);
+    assert.ok(doc.includes("https://wa.me/56949063435"), "contacto real");
+    // Sin placeholders tipo [RUT] o TODO pendientes
+    assert.doesNotMatch(doc, /\[(?:RUT|RAZÓN SOCIAL|NOMBRE|GIRO)[^\]]*\]|\bTODO\b|\bXXX\b/, `${file} sin placeholders`);
+  }
+  const term = await readFile(new URL("../terminos.html", import.meta.url), "utf8");
+  assert.match(term, /19\.496/, "cita ley del consumidor");
+  assert.match(term, /IVA/, "declara IVA incluido");
+  assert.match(term, /retracto/i, "trata el retracto");
+  assert.doesNotMatch(term, /2 horas/, "sin plazos arbitrarios que limiten derechos");
+  assert.match(term, /sin perjuicio de los derechos que la Ley N\.º 19\.496 te reconoce/, "garantía sin perjuicio de la ley");
+  const priv = await readFile(new URL("../privacidad.html", import.meta.url), "utf8");
+  assert.match(priv, /21\.719/, "cita ley de datos personales");
+  assert.match(priv, /localStorage/, "explica el almacenamiento local");
+});
+
+test("index.html: estado horario, aviso de retiro/IVA y año dinámico", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /class="status-live" aria-live="polite"><em class="status" data-status>/);
+  assert.match(html, /data-status-detail/);
+  assert.match(html, /data-site="pickupNote"/);
+  assert.match(html, /IVA incluido/);
+  assert.match(html, /data-year/);
+  // El drawer enlaza ambos legales
+  assert.match(html, /class="drawer-legal"[\s\S]*terminos\.html[\s\S]*privacidad\.html/);
+  // Toast con acción: una sola región viva (role=status en el contenedor)
+  assert.match(html, /id="toastWrap" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(html, /<div class="toast" id="toast"><\/div>/);
+});
+
+test("helpers nuevos: localeLine, hoursInline, parseHM y fmtTime", () => {
+  assert.equal(localeLine(), "Paillaco, Los Ríos · Chile");
+  assert.equal(hoursInline(), "Lunes a viernes 10:00–22:30 · Sábado y domingo 16:30–22:30");
+  assert.equal(parseHM("10:00"), 600);
+  assert.equal(parseHM("22:30"), 1350);
+  assert.equal(fmtTime("10:00"), "10:00 a. m.");
+  assert.equal(fmtTime("16:30"), "4:30 p. m.");
+  assert.equal(fmtTime("12:00"), "12:00 p. m.");
+  assert.equal(fmtTime("00:05"), "12:05 a. m.");
+});
+
+test("openStatus: abierto, cierre, cierre nocturno y próxima apertura", () => {
+  // miércoles 19:00 en Santiago (UTC-3 en diciembre): 22:00Z
+  let st = openStatus(new Date("2026-12-30T22:00:00Z"));
+  assert.equal(st.open, true);
+  assert.equal(st.closesToday, "22:30");
+  assert.equal(statusLabel(st), "Abierto ahora");
+  assert.equal(statusDetail(st), "Cierra a las 10:30 p. m.");
+
+  // miércoles 23:30 → mañana jueves abre a las 10:00
+  st = openStatus(new Date("2026-12-31T02:30:00Z"));
+  assert.equal(st.open, false);
+  assert.equal(statusLabel(st), "Cerrado");
+  assert.equal(statusDetail(st), "Abre mañana a las 10:00 a. m.");
+
+  // jueves 09:00 → abre hoy
+  st = openStatus(new Date("2026-12-31T12:00:00Z"));
+  assert.equal(st.open, false);
+  assert.equal(statusDetail(st), "Abre hoy a las 10:00 a. m.");
+
+  // viernes 23:30 → mañana sábado abre a las 16:30
+  st = openStatus(new Date("2027-01-02T02:30:00Z"));
+  assert.equal(st.open, false);
+  assert.equal(statusDetail(st), "Abre mañana a las 4:30 p. m.");
+
+  // sábado 15:00 → abre hoy a las 16:30
+  st = openStatus(new Date("2027-01-02T18:00:00Z"));
+  assert.equal(st.open, false);
+  assert.equal(statusDetail(st), "Abre hoy a las 4:30 p. m.");
+
+  // sábado 20:00 → abierto hasta las 22:30
+  st = openStatus(new Date("2027-01-02T23:00:00Z"));
+  assert.equal(st.open, true);
+  assert.equal(st.closesToday, "22:30");
+});
+
+test("openStatus respeta la zona horaria del negocio aunque el servidor esté en UTC", () => {
+  // 2026-12-30T02:00Z = martes 29, 23:00 en Santiago → cerrado (no abierto por desfase)
+  const st = openStatus(new Date("2026-12-30T02:00:00Z"));
+  assert.equal(st.open, false);
+  // 2026-12-30T03:00Z = miércoles 30, 00:00 en Santiago → cerrado
+  assert.equal(openStatus(new Date("2026-12-30T03:00:00Z")).open, false);
+});
+
+test("buildOfferCatalog: secciones, ítems con precio CLP, variantes y extras", () => {
+  const cat = buildOfferCatalog();
+  assert.equal(cat["@type"], "OfferCatalog");
+  assert.equal(cat.itemListElement.length, CATS.length);
+  const sections = cat.itemListElement;
+  const sb = sections.find(s => s.name === "Sushi Burger").hasMenuItem[0];
+  assert.equal(sb["@type"], "MenuItem");
+  assert.equal(sb.offers.price, 6900);
+  assert.equal(sb.offers.priceCurrency, "CLP");
+  assert.equal(sb.hasMenuItem.length, 4, "variantes del sushi burger");
+  for (const v of sb.hasMenuItem) {
+    assert.equal(v["@type"], "MenuItem", "cada variante es un MenuItem");
+    assert.equal(v.offers["@type"], "Offer");
+    assert.equal(v.offers.priceCurrency, "CLP");
+    assert.ok(v.offers.price >= sb.offers.price, "precio de variante = base + recargo");
+  }
+  assert.equal(sb.hasMenuItem.find(v => v.name === "Pollo mechado").offers.price, 6900);
+  assert.equal(sb.hasMenuItem.find(v => v.name === "Camarón").offers.price, 7900);
+  assert.equal(sb.hasMenuItem.find(v => v.name === "Salmón ahumado o fresco").offers.price, 8900);
+  assert.ok(sb.addOn.some(e => e.name === "Palta" && e.offers.price === 700));
+  // El JSON-LD completo incluye el catálogo
+  const ld = buildJsonLd();
+  assert.equal(ld.hasOfferCatalog["@type"], "OfferCatalog");
+  assert.doesNotThrow(() => JSON.stringify(ld));
+});
+
+test("buildOrderMessage incluye retiro y forma de pago de SITE", () => {
+  const msg = buildOrderMessage({ r1: 1 }, "Ana", "Retiro 20:30");
+  assert.match(msg, /Entrega: Retiro en el local/);
+  assert.match(msg, /Pago: Efectivo o transferencia/);
+  assert.match(msg, /Nombre: Ana/);
+  assert.match(msg, /Notas: Retiro 20:30/);
+  // SITE sin pickupNote/payment no rompe el mensaje
+  const bare = buildOrderMessage({ r1: 1 }, "", "", { ...SITE, pickupNote: "", payment: "" });
+  assert.doesNotMatch(bare, /Entrega:|Pago:/);
+});
+
+test("vercel.json y serve.mjs aplican CSP y cabeceras de seguridad", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const v = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  const global = Object.fromEntries(v.headers.find(h => h.source === "/(.*)").headers.map(h => [h.key, h.value]));
+  assert.match(global["Content-Security-Policy"], /default-src 'self'/);
+  assert.match(global["Content-Security-Policy"], /object-src 'none'/);
+  assert.equal(global["X-Content-Type-Options"], "nosniff");
+  assert.ok(global["Strict-Transport-Security"].includes("max-age=31536000"));
+  assert.ok(v.headers.some(h => h.source === "/terminos.html"));
+  assert.ok(v.headers.some(h => h.source === "/privacidad.html"));
+  const serve = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");
+  assert.match(serve, /Content-Security-Policy/);
+  assert.match(serve, /X-Content-Type-Options/);
+  // CSP estricta: sin unsafe-inline; las legales usan legal.js externo
+  assert.match(global["Content-Security-Policy"], /script-src 'self';/);
+  assert.doesNotMatch(global["Content-Security-Policy"], /unsafe-inline/);
+  for (const f of ["terminos.html", "privacidad.html"]) {
+    const doc = await readFile(new URL(`../${f}`, import.meta.url), "utf8");
+    assert.match(doc, /<script src="legal\.js" defer><\/script>/);
+    assert.doesNotMatch(doc, /<script>(?![\s\S]*src=)/, `${f} sin script inline`);
+  }
+  const legalJs = await readFile(new URL("../legal.js", import.meta.url), "utf8");
+  assert.match(legalJs, /data-year/);
+  const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  assert.ok(sw.includes('"/legal.js"'), "sw precachea legal.js");
+});
+
+test("manifest: id, lang, shortcuts y categorías", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const mf = JSON.parse(await readFile(new URL("../manifest.webmanifest", import.meta.url), "utf8"));
+  assert.equal(mf.id, "/");
+  assert.equal(mf.lang, "es-CL");
+  assert.ok(Array.isArray(mf.shortcuts) && mf.shortcuts.length === 2);
+  assert.deepEqual(mf.shortcuts.map(s => s.name), ["Ver el menú", "Cómo llegar"]);
+  assert.ok(mf.categories.includes("food"));
+});
+
+test("styles.css: nuevas piezas de la Fase 7", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.status\{/);
+  assert.match(css, /\.status\[data-open="true"\]/);
+  assert.match(css, /\.toast-act\{/);
+  assert.match(css, /\.drawer-pickup\{/);
+  assert.match(css, /\.drawer-legal\{/);
+  assert.match(css, /\.foot-links a\{[^}]*min-height:44px/);
+  assert.match(css, /\.legal h2\{/);
+  assert.match(css, /\.legal main\{padding:clamp\(36px,6vw,72px\) clamp\(18px,4vw,40px\) 0\}/, "main de legales con padding lateral");
+  assert.match(css, /\.legal main a\{/, "enlaces dorados solo dentro de main (no en logo/footer)");
+  assert.doesNotMatch(css, /\.legal a\{/, "sin fuga de .legal a al header/footer");
+  assert.match(css, /\.legal \.legal-toc\{display:flex/, "TOC en fila de pills");
+  assert.match(css, /\.drawer h2:focus/, "foco programático sin anillo");
+  assert.doesNotMatch(css, /\.toast\{position:fixed/, "el toast viejo quedó eliminado");
 });

@@ -8,6 +8,9 @@
  * - manifest.webmanifest: JSON válido y todos sus iconos existen
  * - sitemap.xml: XML con URLs bajo el dominio esperado
  * - sw.js: todos los assets precacheados existen
+ * - páginas legales: existen, tienen canonical, enlazan al inicio y al footer legal
+ * - vercel.json: CSP y cabeceras de seguridad presentes
+ * - index.html: canonical, enlaces legales y lang es-CL
  * Uso: npm run check  (se usa también en la CI)
  */
 import { readFileSync, existsSync } from "node:fs";
@@ -35,6 +38,11 @@ ok(/rel="manifest"/.test(html), "index.html: falta <link rel=\"manifest\">");
 ok(/rel="apple-touch-icon"/.test(html), "index.html: falta apple-touch-icon");
 ok(/property="og:url"/.test(html), "index.html: falta og:url");
 ok(/og:image:width/.test(html) && /og:image:height/.test(html), "index.html: falta og:image width/height");
+ok(/<html lang="es-CL">/.test(html), "index.html: lang debe ser es-CL");
+ok(/rel="canonical" href="https:\/\/feinkost\.vercel\.app\/"/.test(html), "index.html: falta canonical");
+ok(/href="terminos\.html"/.test(html), "index.html: falta enlace a terminos.html");
+ok(/href="privacidad\.html"/.test(html), "index.html: falta enlace a privacidad.html");
+ok(/data-status/.test(html), "index.html: falta estado abierto/cerrado");
 
 /* ---- styles.css ---- */
 const cssPath = join(root, "styles.css");
@@ -68,6 +76,12 @@ if (existsSync(manifestPath)) {
     ok(mf.name && mf.short_name, "manifest: faltan name/short_name");
     ok(mf.start_url === "/" && mf.scope === "/", "manifest: start_url/scope deben ser /");
     ok(mf.display === "standalone", "manifest: display debe ser standalone");
+    ok(mf.id === "/", "manifest: falta id");
+    ok(mf.lang === "es-CL", "manifest: lang debe ser es-CL");
+    ok(Array.isArray(mf.shortcuts) && mf.shortcuts.length >= 1, "manifest: faltan shortcuts");
+    for (const sc of mf.shortcuts || []) {
+      ok(sc.url && sc.url.startsWith("/"), `manifest: shortcut con url inválida (${sc.name})`);
+    }
     ok(Array.isArray(mf.icons) && mf.icons.length >= 2, "manifest: faltan iconos");
     for (const ic of mf.icons || []) {
       if (!existsSync(join(root, ic.src))) problems.push(`manifest → ${ic.src} (no existe)`);
@@ -95,9 +109,12 @@ if (existsSync(sitemap)) {
   const sm = readFileSync(sitemap, "utf8");
   ok(/^<\?xml/.test(sm.trim()), "sitemap.xml: falta declaración XML");
   ok(/<urlset/.test(sm) && /<url>/.test(sm), "sitemap.xml: estructura inválida");
-  for (const loc of [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])) {
+  const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+  for (const loc of locs) {
     ok(/^https:\/\/feinkost\.vercel\.app\//.test(loc), `sitemap.xml: URL fuera del dominio → ${loc}`);
   }
+  ok(locs.includes("https://feinkost.vercel.app/terminos.html"), "sitemap.xml: falta terminos.html");
+  ok(locs.includes("https://feinkost.vercel.app/privacidad.html"), "sitemap.xml: falta privacidad.html");
 }
 
 /* ---- service worker ---- */
@@ -121,6 +138,29 @@ if (existsSync(swPath)) {
   }
 }
 
+/* ---- páginas legales ---- */
+for (const [file, canonical, mustHaveTitle] of [
+  ["terminos.html", "https://feinkost.vercel.app/terminos.html", "Términos y condiciones"],
+  ["privacidad.html", "https://feinkost.vercel.app/privacidad.html", "Política de privacidad"],
+]) {
+  const p = join(root, file);
+  ok(existsSync(p), `${file} (no existe)`);
+  if (!existsSync(p)) continue;
+  const doc = readFileSync(p, "utf8");
+  ok(doc.includes(`<link rel="canonical" href="${canonical}">`), `${file}: canonical incorrecto`);
+  ok(doc.includes(mustHaveTitle), `${file}: falta el título "${mustHaveTitle}"`);
+  ok(/<html lang="es-CL">/.test(doc), `${file}: lang debe ser es-CL`);
+  ok(doc.includes('href="index.html"'), `${file}: falta enlace de vuelta al inicio`);
+  ok(doc.includes('rel="stylesheet" href="styles.css"'), `${file}: no usa styles.css`);
+  ok(!/<style>/.test(doc) && !/style="/.test(doc), `${file}: no debe tener estilos inline`);
+  ok(/<script src="legal\.js" defer><\/script>/.test(doc), `${file}: debe cargar legal.js`);
+  ok(!/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/.test(doc), `${file}: no debe tener scripts inline (CSP)`);
+  ok(doc.includes('href="terminos.html"') && doc.includes('href="privacidad.html"'), `${file}: debe enlazar ambas páginas legales`);
+  ok(doc.includes('name="robots" content="index, follow"'), `${file}: falta meta robots`);
+  // Datos de contacto reales (no placeholders)
+  ok(doc.includes("https://wa.me/56949063435"), `${file}: falta el WhatsApp de contacto`);
+}
+
 /* ---- vercel.json ---- */
 const vercelPath = join(root, "vercel.json");
 ok(existsSync(vercelPath), "vercel.json (no existe)");
@@ -130,6 +170,24 @@ if (existsSync(vercelPath)) {
     ok(typeof v.buildCommand === "string", "vercel.json: falta buildCommand");
     ok(v.outputDirectory === ".", "vercel.json: outputDirectory debe ser \".\"");
     ok(Array.isArray(v.headers) && v.headers.length > 0, "vercel.json: faltan headers de caché");
+    const globalHeaders = Object.fromEntries(
+      (v.headers.find(h => h.source === "/(.*)")?.headers || []).map(h => [h.key, h.value])
+    );
+    for (const k of ["Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy",
+                     "X-Frame-Options", "Permissions-Policy", "Strict-Transport-Security"]) {
+      ok(!!globalHeaders[k], `vercel.json: falta cabecera ${k}`);
+    }
+    const csp = globalHeaders["Content-Security-Policy"] || "";
+    ok(csp.includes("default-src 'self'"), "vercel.json: CSP sin default-src");
+    ok(csp.includes("script-src 'self';"), "vercel.json: CSP debe ser script-src 'self' (sin unsafe-inline)");
+    ok(!csp.includes("unsafe-inline"), "vercel.json: CSP no debe usar unsafe-inline");
+    ok(csp.includes("object-src 'none'"), "vercel.json: CSP sin object-src none");
+    ok(csp.includes("frame-ancestors 'self'"), "vercel.json: CSP sin frame-ancestors");
+    ok(csp.includes("form-action 'self' https://wa.me"), "vercel.json: CSP debe permitir wa.me en form-action");
+    for (const src of ["/terminos.html", "/privacidad.html"]) {
+      const h = v.headers.find(x => x.source === src);
+      ok(!!h, `vercel.json: faltan cabeceras para ${src}`);
+    }
   } catch (e) {
     problems.push(`vercel.json: JSON inválido (${e.message})`);
   }

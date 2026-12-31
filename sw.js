@@ -6,7 +6,7 @@
  * - El carrito vive en localStorage, no aquí.
  * Subir VERSION cuando cambie la lista de assets precacheados.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = `feinkost-${VERSION}`;
 
 const PRECACHE = [
@@ -20,6 +20,9 @@ const PRECACHE = [
   "/icon-192.png",
   "/icon-512.png",
   "/apple-touch-icon.png",
+  "/terminos.html",
+  "/privacidad.html",
+  "/legal.js",
   "/photos/california.webp",
   "/photos/futomaki.webp",
   "/photos/kaito.webp",
@@ -68,15 +71,20 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === "navigate" || req.destination === "document") {
-    // HTML: red primero, caché si falla
+    // HTML: red primero, caché si falla. Se guarda bajo su ruta real para que
+    // cada página (portada, legales) tenga su propia copia offline.
     event.respondWith(
       fetch(req)
         .then(res => {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put("/index.html", copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then(c => c.put(url.pathname, copy));
+          }
           return res;
         })
-        .catch(() => caches.match("/index.html"))
+        .catch(() =>
+          caches.match(url.pathname).then(hit => hit || caches.match("/index.html"))
+        )
     );
     return;
   }
