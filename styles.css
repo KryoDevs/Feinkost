@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 :root{
-  --black:#0b0a09; --panel:#16120f; --panel-2:#1e1814; --ink:#fbf4ec; --muted:#b8aa9d; --faint:#7d7066;
-  --red:#d31820; --red-2:#a80f16; --gold:#ffc12e; --cream:#fff4e4; --line:#2a221d;
+  --black:#0b0a09; --panel:#16120f; --panel-2:#1e1814; --ink:#fbf4ec; --muted:#c3b7ac; --faint:#9a8d81;
+  --red:#d31820; --red-2:#a80f16; --red-text:#ef5a60; --gold:#ffc12e; --cream:#fff4e4; --line:#2a221d;
   --radius:18px; --shadow:0 18px 40px rgba(0,0,0,.35);
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
   color-scheme:dark;
@@ -23,9 +23,13 @@ img{display:block;max-width:100%}
 .brand img{width:46px;height:46px;flex:none}
 .brand b{display:block;font-size:1rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;line-height:1.1}
 .brand small{display:block;margin-top:3px;font-size:.68rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
-.nav{display:flex;align-items:center;gap:2px}
-.nav a{color:var(--muted);text-decoration:none;font-size:.92rem;font-weight:500;padding:9px 14px;border-radius:999px;transition:color .2s,background .2s}
-.nav a:hover{color:var(--ink);background:var(--panel-2)}
+.nav{display:flex;align-items:center;gap:6px;position:relative}
+.nav-links{display:flex;align-items:center;gap:2px}
+.nav-links a{color:var(--muted);text-decoration:none;font-size:.92rem;font-weight:600;padding:10px 14px;border-radius:999px;transition:color .2s,background .2s}
+.nav-links a:hover{color:var(--ink);background:var(--panel-2)}
+.nav-toggle{display:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.nav-toggle:hover{border-color:var(--gold);color:var(--gold)}
+.nav-toggle[aria-expanded="true"]{background:var(--gold);color:#120d08;border-color:var(--gold)}
 .cart-btn{margin-left:8px;display:inline-flex;align-items:center;gap:10px;background:var(--gold);color:#120d08;border:0;border-radius:999px;padding:10px 12px 10px 18px;font-weight:800;font-size:.95rem;transition:transform .15s,box-shadow .2s}
 .cart-btn:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(255,193,46,.25)}
 .cart-btn .n{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:#120d08;color:var(--gold);font-size:.8rem;font-weight:800}
@@ -64,7 +68,7 @@ a.fact:hover b{color:var(--gold)}
 
 /* ===== Secciones ===== */
 section{padding:clamp(64px,9vw,104px) 0 0}
-.eyebrow{margin:0 0 10px;font-size:.74rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--red);display:flex;align-items:center;gap:10px}
+.eyebrow{margin:0 0 10px;font-size:.74rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--red-text);display:flex;align-items:center;gap:10px}
 .eyebrow::before{content:"";width:22px;height:2px;background:currentColor;border-radius:2px}
 h2{margin:0;font-size:clamp(2.1rem,4.6vw,3rem);font-weight:900;letter-spacing:-.02em;line-height:1.05}
 .section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:28px}
@@ -102,9 +106,9 @@ h2{margin:0;font-size:clamp(2.1rem,4.6vw,3rem);font-weight:900;letter-spacing:-.
 /* ===== Destacado ===== */
 .feature{margin-top:44px;position:relative;overflow:hidden;border-radius:28px;background:linear-gradient(120deg,var(--red) 0%,var(--red-2) 100%);padding:clamp(28px,5vw,52px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center}
 .feature::after{content:"";position:absolute;right:-80px;top:-80px;width:280px;height:280px;border-radius:50%;background:rgba(255,255,255,.08)}
-.feature .eyebrow{color:var(--gold)}
+.feature .eyebrow{color:var(--cream)}
 .feature h3{margin:0 0 10px;font-size:clamp(1.9rem,4vw,2.6rem);font-weight:900;letter-spacing:-.02em;line-height:1.05}
-.feature p{margin:0;max-width:52ch;color:#ffe6e1;font-size:1.02rem}
+.feature p{margin:0;max-width:52ch;color:var(--cream);font-size:1.02rem}
 .feature .side{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
 .feature .price-big{font-size:2.2rem;font-weight:900;color:var(--gold);letter-spacing:-.01em}
 .btn-gold{background:var(--gold);color:#120d08;border:0;border-radius:999px;padding:14px 24px;font-weight:800;transition:transform .15s}
@@ -172,7 +176,11 @@ input:focus,textarea:focus{outline:none;border-color:var(--gold)}
   .contact{grid-template-columns:1fr}
 }
 @media (max-width:720px){
-  .nav a{display:none}
+  .nav-toggle{display:inline-flex}
+  .nav-links{position:absolute;top:calc(100% + 10px);right:0;flex-direction:column;align-items:stretch;gap:4px;min-width:210px;padding:10px;background:#1a1512;border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.55);display:none}
+  .nav.open .nav-links{display:flex}
+  .nav-links a{padding:13px 16px;font-size:.98rem;border-radius:12px}
+  .nav-links a:hover{background:var(--panel-2)}
   .brand small{display:none}
   .facts .wrap{grid-template-columns:1fr}
   .fact{padding:18px 0}
@@ -248,4 +256,33 @@ input:focus,textarea:focus{outline:none;border-color:var(--gold)}
 @media (max-width:520px){
   .cfg-head{flex-direction:column;gap:10px}
   .cfg-img{width:100%;height:140px}
+}
+
+/* ===== Fase 3: accesibilidad, targets táctiles y Waze ===== */
+.go-row{position:absolute;right:16px;bottom:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.go-row .go{position:static}
+.go-waze{background:var(--panel);color:var(--ink);border:1px solid var(--gold)}
+.go-waze:hover{background:var(--gold);color:#120d08}
+
+/* Objetivos táctiles mínimos de 44px en controles interactivos */
+.tab{min-height:44px;padding:12px 18px}
+.add,.btn-gold,.send,.cat-toggle,.close,.stepper button{min-height:44px}
+.close{width:44px;height:44px}
+.stepper button{width:44px;height:44px}
+.linkbtn{min-height:34px}
+.nav-links a{min-height:44px;display:inline-flex;align-items:center}
+.fact{min-height:64px}
+.opt{min-height:48px}
+
+@media (max-width:720px){
+  .go-row{left:16px;right:16px;justify-content:stretch}
+  .go-row .go{flex:1;justify-content:center;padding:14px 16px}
+  .tabs{top:72px}
+  .search{font-size:16px} /* evita zoom automático en iOS */
+}
+
+/* Respeta el modo de movimiento reducido también en animaciones decorativas */
+@media (prefers-reduced-motion:reduce){
+  .hero-logo img{animation:none!important}
+  html{scroll-behavior:auto!important}
 }

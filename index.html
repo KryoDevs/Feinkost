@@ -26,11 +26,16 @@
       <img src="logo.png" alt="Logo de Feinkost Foodtruck" width="46" height="46">
       <span><b>Feinkost</b><small>Foodtruck · Paillaco</small></span>
     </a>
-    <nav class="nav" aria-label="Principal">
-      <a href="#menu">Menú</a>
-      <a href="#ubicacion">Ubicación</a>
-      <a href="#contacto">Contacto</a>
-      <button class="cart-btn" id="openCart" type="button" aria-label="Ver tu pedido">Mi pedido <span class="n" id="count">0</span></button>
+    <nav class="nav" id="nav" aria-label="Principal">
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Abrir menú">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="nav-links" id="navLinks">
+        <a href="#menu">Menú</a>
+        <a href="#ubicacion">Ubicación</a>
+        <a href="#contacto">Contacto</a>
+      </div>
+      <button class="cart-btn" id="openCart" type="button" aria-label="Ver tu pedido">Mi pedido <span class="n" id="count" aria-live="polite">0</span></button>
     </nav>
   </div>
 </header>
@@ -129,8 +134,12 @@
           <path d="M300 172 C280 172 266 187 266 206 C266 228 300 258 300 258 C300 258 334 228 334 206 C334 187 320 172 300 172 Z" fill="#d31820" stroke="#ffc12e" stroke-width="3.5"/>
           <circle cx="300" cy="206" r="8" fill="#fbf4ec"/>
         </svg>
-        <a class="go" data-map-link target="_blank" rel="noopener noreferrer">Cómo llegar
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <div class="go-row">
+          <a class="go" data-map-link target="_blank" rel="noopener noreferrer">Cómo llegar
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="go go-waze" data-waze-link target="_blank" rel="noopener noreferrer">Waze
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
       </div>
     </div>
   </section>

@@ -123,11 +123,19 @@ un refresh no lo borra. Para limpiarlo desde la terminal:
 localStorage.removeItem("feinkost.cart.v2")
 ```
 
-## Accesibilidad
+## Accesibilidad y móvil
 
-- Drawer del carrito con **focus trap** y foco restaurado al cerrar.
-- Tabs del menú navegables con teclas de flecha (WAI-ARIA).
-- `Escape` cierra el drawer solo cuando está abierto.
+- **Menú hamburguesa** en ≤ 720 px: botón con `aria-expanded`/`aria-controls`,
+  panel desplegable y cierre por Escape, clic fuera o al navegar.
+- Drawer del carrito y modal configurador con **focus trap**, `inert` y
+  `aria-hidden` cuando están cerrados, y foco restaurado al cerrar.
+- Tabs del menú navegables con flechas, Home y End (WAI-ARIA).
+- `Escape` cierra primero el menú móvil, luego el configurador y luego el drawer.
+- **Contraste AA**: los tokens de texto (`--ink`, `--muted`, `--faint`,
+  `--red-text`, `--gold`) superan 4.5:1 sobre `--panel` (verificado por test).
+- **Targets táctiles** ≥ 44 px en botones, steppers, tabs, cierre y opciones.
+- `prefers-reduced-motion` desactiva también el flotado del logo.
+- **Waze** además de Google Maps, desde las mismas coordenadas de `SITE`.
 - Imágenes decorativas con `alt` vacío, contenido con `alt` descriptivo.
 
 ## CI

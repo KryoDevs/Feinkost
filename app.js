@@ -51,6 +51,8 @@ export const waUrlWithText = (text, site = SITE) =>
   `${waUrl(site)}?text=${encodeURIComponent(text)}`;
 export const mapsUrl = (site = SITE) =>
   `https://www.google.com/maps/search/?api=1&query=${site.lat},${site.lng}`;
+export const wazeUrl = (site = SITE) =>
+  `https://waze.com/ul?ll=${site.lat},${site.lng}&navigate=yes`;
 
 /** Un {label, range} por bloque de horario: "Lunes a viernes" / "10:00 – 22:30". */
 export const hoursItems = (site = SITE) =>
@@ -754,6 +756,7 @@ function renderSiteInfo(){
   // Enlaces: un único lugar (SITE) define número, mapa e Instagram
   document.querySelectorAll("[data-wa-link]").forEach(a => a.setAttribute("href", waUrl()));
   document.querySelectorAll("[data-map-link]").forEach(a => a.setAttribute("href", mapsUrl()));
+  document.querySelectorAll("[data-waze-link]").forEach(a => a.setAttribute("href", wazeUrl()));
   document.querySelectorAll("[data-ig-link]").forEach(a => a.setAttribute("href", SITE.instagram));
 
   // og:image / twitter:image absolutas (redes sociales exigen URL completa)
@@ -763,6 +766,20 @@ function renderSiteInfo(){
   // JSON-LD generado desde SITE (el bloque estático del HTML se descarta)
   const ld = document.getElementById("ld");
   if (ld) ld.textContent = JSON.stringify(buildJsonLd(), null, 2);
+}
+
+/* ===== Menú móvil (hamburguesa) ===== */
+function setNavOpen(open){
+  const nav = $("#nav");
+  const btn = $("#navToggle");
+  if (!nav || !btn) return;
+  nav.classList.toggle("open", open);
+  btn.setAttribute("aria-expanded", String(open));
+  btn.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
+}
+
+function closeNav(){
+  if ($("#nav")?.classList.contains("open")) setNavOpen(false);
 }
 
 /* ===== Init ===== */
@@ -860,6 +877,21 @@ function init(){
   const cfgClose = $("#cfgClose");
   if (cfgClose) cfgClose.onclick = closeConfig;
 
+  // Menú móvil
+  const navToggle = $("#navToggle");
+  if (navToggle){
+    navToggle.onclick = () => setNavOpen(!$("#nav").classList.contains("open"));
+  }
+  // Cerrar al navegar desde el menú móvil
+  $("#navLinks")?.addEventListener("click", e => {
+    if (e.target.closest("a")) closeNav();
+  });
+  // Cerrar al tocar fuera de la cabecera
+  document.addEventListener("click", e => {
+    if (!$("#nav")?.classList.contains("open")) return;
+    if (!e.target.closest(".top")) closeNav();
+  });
+
   $("#openCart").onclick = openCart;
   $("#openCart2").onclick = openCart;
   $("#closeCart").onclick = closeCart;
@@ -877,6 +909,7 @@ function init(){
 
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
+    if ($("#nav")?.classList.contains("open")){ closeNav(); navToggle?.focus(); return; }
     if ($("#config").classList.contains("open")){ closeConfig(); return; }
     if ($("#drawer").classList.contains("open")) closeCart();
   });

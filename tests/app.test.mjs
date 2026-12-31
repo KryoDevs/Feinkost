@@ -295,3 +295,53 @@ test("findVariant / findExtra toleran ítems sin opciones", () => {
   assert.equal(findVariant(findItem("sb1"), "camaron").p, 1000);
   assert.equal(findExtra(findItem("pp1"), "salsa-blanca").p, 1500);
 });
+
+/* ===== Fase 3: Waze, menú móvil y accesibilidad ===== */
+import { wazeUrl } from "../app.js";
+
+test("wazeUrl usa las coordenadas de SITE", () => {
+  const u = wazeUrl();
+  assert.equal(u, `https://waze.com/ul?ll=${SITE.lat},${SITE.lng}&navigate=yes`);
+  assert.equal(wazeUrl({ ...SITE, lat: 1.5, lng: -2.5 }), "https://waze.com/ul?ll=1.5,-2.5&navigate=yes");
+});
+
+test("index.html: cabecera con menú móvil accesible y enlaces a Maps y Waze", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  // Hamburguesa con ARIA correcta y enlaces agrupados
+  assert.match(html, /id="navToggle"[^>]*aria-expanded="false"/);
+  assert.match(html, /aria-controls="navLinks"/);
+  assert.match(html, /id="navLinks"/);
+  assert.match(html, /data-map-link/);
+  assert.match(html, /data-waze-link/);
+  // Contador del carrito anunciado
+  assert.match(html, /id="count"[^>]*aria-live="polite"/);
+});
+
+test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  // Tokens de texto mejorados
+  assert.match(css, /--faint:#9a8d81/);
+  assert.match(css, /--red-text:#ef5a60/);
+  // Hamburguesa visible en móvil y panel desplegable
+  assert.match(css, /@media \(max-width:720px\)\{[\s\S]*\.nav-toggle\{display:inline-flex\}/);
+  assert.match(css, /\.nav\.open \.nav-links\{display:flex\}/);
+  // Targets táctiles
+  assert.match(css, /\.stepper button\{width:44px;height:44px\}/);
+  assert.match(css, /\.close\{width:44px;height:44px\}/);
+  // Movimiento reducido desactiva la animación decorativa
+  assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*hero-logo img\{animation:none!important\}/);
+
+  // Cálculo de contraste WCAG de los tokens sobre --panel (#16120f)
+  const lum = hex => {
+    const c = hex.replace("#","");
+    const [r,g,b] = [0,2,4].map(i => parseInt(c.slice(i,i+2),16)/255)
+      .map(v => v <= 0.03928 ? v/12.92 : ((v+0.055)/1.055)**2.4);
+    return 0.2126*r + 0.7152*g + 0.0722*b;
+  };
+  const ratio = (a,b) => { const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p); return (x+0.05)/(y+0.05); };
+  for (const [name, hex] of [["ink","#fbf4ec"],["muted","#c3b7ac"],["faint","#9a8d81"],["red-text","#ef5a60"],["gold","#ffc12e"]]) {
+    assert.ok(ratio(hex, "#16120f") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre panel (tiene ${ratio(hex,"#16120f").toFixed(2)})`);
+  }
+});
