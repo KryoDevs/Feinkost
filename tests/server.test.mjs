@@ -520,3 +520,248 @@ test("keepAvailability: publicar la carta no reactiva los platos agotados en el 
   const allOn = payload.items.map(i => ({ ...i, available: true }));
   assert.equal(keepAvailability(withOff, allOn).items.find(i => i.id === "r5").available, false);
 });
+
+/* ===== Editor de la carta: catálogo editable, validación y filas ===== */
+
+test("menu-editor: filas de la BD → catálogo editable → filas (ida y vuelta)", async () => {
+  const { rowsToCatalog, catalogToRows } = await import("../server/menu-editor.js");
+  const { catalogPayload } = await import("../server/menu-sync.js");
+  const rows = catalogPayload();
+  const catalog = rowsToCatalog(rows);
+  assert.equal(catalog.length, rows.categories.length);
+  const tal = catalog.find(c => c.key === "tal");
+  assert.ok(tal, "la categoría tal está");
+  const sab = tal.items.find(i => i.id === "myroll");
+  assert.deepEqual(sab.build, { min: 2, max: 4 });
+  assert.equal(sab.variants.length, 2);
+  assert.equal(sab.extras.length, 11);
+  assert.equal(sab.variants.find(v => v.id === "frito").price, 1000);
+  // Ida y vuelta: las filas son idénticas (salvo el orden, que es el mismo)
+  const back = catalogToRows(catalog);
+  assert.deepEqual(back.items.map(i => i.id).sort(), rows.items.map(i => i.id).sort());
+  assert.deepEqual(back.options.length, rows.options.length);
+  const backMyroll = back.items.find(i => i.id === "myroll");
+  assert.equal(backMyroll.build_min, 2);
+  assert.equal(backMyroll.build_max, 4);
+  const backOpt = back.options.find(o => o.item_id === "myroll" && o.id === "frito");
+  assert.equal(backOpt.kind, "variant");
+  assert.equal(backOpt.price, 1000);
+});
+
+test("menu-editor: normaliza lo que llega del panel (tipos, textos, build vacío)", async () => {
+  const { normalizeCatalog } = await import("../server/menu-editor.js");
+  const raw = {
+    categories: [{
+      key: "  tal ", name: " Arma el tuyo ", items: [{
+        id: " x1 ", name: " Plato ", description: " Rico ", price: "1500",
+        featured: "true", available: "false", img: " california.webp ",
+        build: { min: "1", max: "" }, variants: [{ id: "a", name: "A", price: "100" }], extras: [],
+      }],
+    }],
+  };
+  const n = normalizeCatalog(raw);
+  const c = n.categories[0], it = c.items[0];
+  assert.equal(c.key, "tal");
+  assert.equal(c.name, "Arma el tuyo");
+  assert.equal(it.id, "x1");
+  assert.equal(it.price, 1500);
+  assert.equal(it.featured, true);
+  assert.equal(it.available, false);
+  assert.equal(it.img, "california.webp");
+  assert.equal(it.build, null, "build con max vacío no vale");
+  assert.equal(it.variants[0].price, 100);
+  assert.equal(normalizeCatalog(null), null);
+  assert.equal(normalizeCatalog({ categories: "x" }), null);
+});
+
+test("menu-editor: valida el catálogo con errores claros en español", async () => {
+  const { prepareCatalog } = await import("../server/menu-editor.js");
+  const ok = prepareCatalog({ categories: [{ key: "tal", name: "Tal", items: [{ id: "a1", name: "A", price: 100 }] }] });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.counts, { categories: 1, items: 1, options: 0 });
+
+  const bad = (catalog) => prepareCatalog(catalog);
+  assert.equal(bad({ categories: [] }).error, "empty_catalog");
+  assert.equal(bad({ categories: [{ key: "Mal Key", name: "X", items: [] }] }).error, "invalid_category_key");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1 }] }, { key: "tal", name: "Y", items: [{ id: "b", name: "B", price: 1 }] }] }).error, "duplicate_category_key");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [] }] }).error, "empty_category");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "A B", name: "A", price: 1 }] }] }).error, "invalid_item_id");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1 }, { id: "a", name: "B", price: 1 }] }] }).error, "duplicate_item_id");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: -1 }] }] }).error, "invalid_price");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, img: "javascript:alert(1)" }] }] }).error, "invalid_img");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, img: "https://evil.example/x.webp" }] }] }).error, "invalid_img");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, variants: [{ id: "v", name: "V", price: 0 }, { id: "v", name: "W", price: 0 }] }] }] }).error, "duplicate_option_id");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, extras: [{ id: "e", name: "E", price: 0 }], build: { min: 2, max: 3 } }] }] }).error, "build_not_enough_extras");
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, build: { min: 3, max: 2 } }] }] }).error, "invalid_build");
+  // Variantes y extras no comparten id (PK item_id, id)
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, variants: [{ id: "x", name: "V", price: 0 }], extras: [{ id: "x", name: "E", price: 0 }] }] }] }).error, "duplicate_option_id");
+  // Nombre demasiado largo
+  assert.equal(bad({ categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "x".repeat(81), price: 1 }] }] }).error, "invalid_item_name");
+});
+
+test("menu-editor: fotos acepta archivo local, URL de Supabase Storage o /api/photo; nada más", async () => {
+  const { isImgRef } = await import("../server/menu-editor.js");
+  assert.equal(isImgRef("california.webp"), true);
+  assert.equal(isImgRef("https://lnumczkramhhfsyfphgr.supabase.co/storage/v1/object/public/menu/menu-abc123.webp"), true);
+  assert.equal(isImgRef("/api/photo?name=menu-abc123.webp"), true);
+  assert.equal(isImgRef("data:image/webp;base64,AAAA"), true);
+  assert.equal(isImgRef("javascript:alert(1)"), false);
+  assert.equal(isImgRef("https://evil.example/menu/x.webp"), false);
+  assert.equal(isImgRef("../../etc/passwd"), false);
+  assert.equal(isImgRef("foto.exe"), false);
+  assert.equal(isImgRef(""), false);
+  assert.equal(isImgRef(null), false);
+});
+
+test("editor cliente: slugify, uniqueId y mover/eliminar platos (lógica pura)", async () => {
+  const ed = await import("../menu-editor.js");
+  assert.equal(ed.slugify("Arma tu roll"), "arma-tu-roll");
+  assert.equal(ed.slugify("Salmón ahumado o fresco"), "salmon-ahumado-o-fresco");
+  assert.equal(ed.slugify("¡Ñandú!"), "nandu");
+  assert.equal(ed.slugify("x".repeat(80)).length <= 40, true);
+  assert.equal(ed.uniqueId("rolls", []), "rolls");
+  assert.equal(ed.uniqueId("rolls", ["rolls"]), "rolls-2");
+  assert.equal(ed.uniqueId("rolls", ["rolls", "rolls-2"]), "rolls-3");
+  const catalog = [
+    { key: "a", name: "A", items: [{ id: "i1" }, { id: "i2" }] },
+    { key: "b", name: "B", items: [{ id: "i3" }] },
+  ];
+  assert.deepEqual(ed.itemIds(catalog), ["i1", "i2", "i3"]);
+  assert.deepEqual(ed.moveInArray([1, 2, 3], 1, -1), [2, 1, 3]);
+  assert.deepEqual(ed.moveInArray([1, 2, 3], 0, -1), [1, 2, 3]);
+  const moved = ed.moveItemToCategory(catalog, "i1", "b");
+  assert.deepEqual(moved[0].items.map(i => i.id), ["i2"]);
+  assert.deepEqual(moved[1].items.map(i => i.id), ["i3", "i1"]);
+  assert.deepEqual(ed.removeItem(catalog, "i2")[0].items.map(i => i.id), ["i1"]);
+  assert.equal(ed.removeCategory(catalog, "a").length, 1);
+  assert.equal(ed.photoSrc("x.webp"), "photos/x.webp");
+  assert.equal(ed.photoSrc("https://x/y.webp"), "https://x/y.webp");
+  assert.equal(ed.photoSrc(""), "");
+});
+
+test("editor cliente: validateCatalogClient detecta los mismos errores que el servidor", async () => {
+  const ed = await import("../menu-editor.js");
+  const { prepareCatalog } = await import("../server/menu-editor.js");
+  const cases = [
+    { categories: [] },
+    { categories: [{ key: "UPPER", name: "X", items: [{ id: "a", name: "A", price: 1 }] }] },
+    { categories: [{ key: "tal", name: "X", items: [] }] },
+    { categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1 }, { id: "a", name: "B", price: 1 }] }] },
+    { categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: -5 }] }] },
+    { categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, variants: [{ id: "x", name: "V", price: 0 }, { id: "x", name: "W", price: 0 }] }] }] },
+    { categories: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: 1, extras: [{ id: "e", name: "E", price: 0 }], build: { min: 2, max: 3 } }] }] },
+  ];
+  for (const c of cases) {
+    const client = ed.validateCatalogClient(c.categories);
+    const server = prepareCatalog(c);
+    assert.equal(client.ok, false, `cliente debe rechazar: ${JSON.stringify(c).slice(0, 80)}`);
+    assert.equal(server.ok, false, `servidor debe rechazar: ${JSON.stringify(c).slice(0, 80)}`);
+  }
+  // Un catálogo válido pasa en ambos
+  const good = [{ key: "tal", name: "Tal", items: [{ id: "a1", name: "A", price: 100, variants: [{ id: "v", name: "V", price: 0 }], extras: [{ id: "e", name: "E", price: 500 }], build: { min: 1, max: 1 } }] }];
+  assert.equal(ed.validateCatalogClient(good).ok, true);
+  assert.equal(prepareCatalog({ categories: good }).ok, true);
+});
+
+test("storage: sube al bucket `menu` con la service_role y devuelve la URL pública", async () => {
+  const { storageUpload, storagePublicUrl, storageConfigured } = await import("../server/supabase.js");
+  const prev = { ...process.env };
+  const realFetch = globalThis.fetch;
+  try {
+    delete process.env.FEINKOST_MEMORY;
+    process.env.SUPABASE_URL = "https://proj.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-fake";
+    assert.equal(storageConfigured(), true);
+    assert.equal(storagePublicUrl("menu", "menu-abc.webp"),
+      "https://proj.supabase.co/storage/v1/object/public/menu/menu-abc.webp");
+    let seen = null;
+    globalThis.fetch = async (url, init) => {
+      seen = { url: String(url), init };
+      return new Response(JSON.stringify({ Key: "menu/menu-abc.webp" }), { status: 200 });
+    };
+    const bytes = new Uint8Array([1, 2, 3]);
+    const url = await storageUpload("menu", "menu-abc.webp", bytes, "image/webp");
+    assert.equal(url, "https://proj.supabase.co/storage/v1/object/public/menu/menu-abc.webp");
+    assert.equal(seen.url, "https://proj.supabase.co/storage/v1/object/menu/menu-abc.webp");
+    assert.equal(seen.init.method, "POST");
+    assert.equal(seen.init.headers.apikey, "service-role-fake");
+    assert.equal(seen.init.headers.Authorization, "Bearer service-role-fake");
+    assert.equal(seen.init.headers["Content-Type"], "image/webp");
+    assert.equal(seen.init.headers["x-upsert"], "true");
+    // Si Storage responde error, se lanza un Error con el detalle
+    globalThis.fetch = async () => new Response("bucket not found", { status: 404 });
+    await assert.rejects(() => storageUpload("menu", "menu-abc.webp", bytes, "image/webp"), /Storage 404/);
+    // Sin Supabase configurado no hay Storage
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    assert.equal(storageConfigured(), false);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+    Object.assign(process.env, prev);
+  }
+});
+
+test("POST /api/photo sin Supabase configurado → 503 not_configured", async () => {
+  const { fetch: photoHandler } = await import("../api/photo.js");
+  const prev = { ...process.env };
+  try {
+    delete process.env.FEINKOST_MEMORY;
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.ORDER_WEBHOOK_TOKEN = "tok-test";
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const res = await photoHandler(new Request("https://feinkost.vercel.app/api/photo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Token": "tok-test" },
+      body: JSON.stringify({ dataUrl: png }),
+    }));
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).error, "not_configured");
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+    Object.assign(process.env, prev);
+  }
+});
+
+test("POST /api/photo en producción: sube a Storage y, si falla, responde 502", async () => {
+  const { fetch: photoHandler } = await import("../api/photo.js");
+  const prev = { ...process.env };
+  const realFetch = globalThis.fetch;
+  try {
+    delete process.env.FEINKOST_MEMORY;
+    process.env.SUPABASE_URL = "https://proj.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-fake";
+    process.env.ORDER_WEBHOOK_TOKEN = "tok-test";
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const callPhoto = async () => photoHandler(new Request("https://feinkost.vercel.app/api/photo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Token": "tok-test" },
+      body: JSON.stringify({ dataUrl: png }),
+    }));
+    // Storage OK
+    globalThis.fetch = async () => new Response("{}", { status: 200 });
+    const okRes = await callPhoto();
+    assert.equal(okRes.status, 200);
+    const okBody = await okRes.json();
+    assert.equal(okBody.stored, true);
+    assert.match(okBody.name, /^menu-[0-9a-f]{16}\.png$/);
+    assert.equal(okBody.img, `https://proj.supabase.co/storage/v1/object/public/menu/${okBody.name}`);
+    // Storage caído → 502 con mensaje accionable si falta el bucket
+    globalThis.fetch = async () => new Response("bucket not found", { status: 404 });
+    const bad = await callPhoto();
+    assert.equal(bad.status, 502);
+    const badBody = await bad.json();
+    assert.equal(badBody.error, "upload_failed");
+    assert.match(badBody.message, /bucket «menu»/);
+    // Error genérico de Storage → 502 sin culpar al bucket
+    globalThis.fetch = async () => new Response("boom", { status: 500 });
+    const bad2 = await callPhoto();
+    assert.equal(bad2.status, 502);
+    assert.doesNotMatch((await bad2.json()).message, /bucket/);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+    Object.assign(process.env, prev);
+  }
+});

@@ -144,6 +144,45 @@ export async function pgRpc(fn, body, { timeoutMs = 8000 } = {}) {
   }
 }
 
+/* ---------- Supabase Storage: fotos del menú (bucket público `menu`) ---------- */
+
+/** ¿Hay Supabase Storage disponible? (en modo memoria no existe: se emula). */
+export const storageConfigured = () => supaConfigured() && !memoryMode() && Boolean(env().url && env().key);
+
+/** URL pública de un objeto del bucket (formato /storage/v1/object/public/<bucket>/<name>). */
+export const storagePublicUrl = (bucket, name) => `${env().url}/storage/v1/object/public/${bucket}/${name}`;
+
+/**
+ * Sube un archivo al bucket (POST /storage/v1/object/<bucket>/<name>).
+ * Acepta bytes (Uint8Array/ArrayBuffer) o Buffer. Devuelve la URL pública.
+ * Lanza Error si Storage responde error.
+ */
+export async function storageUpload(bucket, name, bytes, contentType, { timeoutMs = 10000 } = {}) {
+  if (memoryMode()) throw new Error("Storage no está disponible en modo memoria");
+  const { url, key } = env();
+  if (!url || !key) throw new Error("Supabase no configurado");
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${url}/storage/v1/object/${bucket}/${name}`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": contentType,
+        "x-upsert": "true",
+      },
+      body: bytes,
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`Storage ${res.status}: ${text.slice(0, 300)}`);
+    return storagePublicUrl(bucket, name);
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 /** Espera activa por otra función de Edge (realtime de un pedido). */
 export function sleep(ms) {
   return new Promise(r => setTimeout(r, ms));

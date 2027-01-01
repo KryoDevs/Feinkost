@@ -46,7 +46,7 @@ const SECURITY_HEADERS = {
   "X-Frame-Options": "SAMEORIGIN",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://feinkost.vercel.app; font-src 'self'; connect-src 'self' https://lnumczkramhhfsyfphgr.supabase.co; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://wa.me; object-src 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://feinkost.vercel.app https://lnumczkramhhfsyfphgr.supabase.co; font-src 'self'; connect-src 'self' https://lnumczkramhhfsyfphgr.supabase.co; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://wa.me; object-src 'none'",
 };
 
 const MIME = {

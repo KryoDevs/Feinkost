@@ -13,7 +13,7 @@
  * - index.html: canonical, enlaces legales y lang es-CL
  * Uso: npm run check  (se usa también en la CI)
  */
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -228,14 +228,14 @@ if (existsSync(vercelPath)) {
 
 /* ---- Backend: funciones de la API y panel del local ---- */
 const apiFiles = [
-  "api/menu.js", "api/orders.js", "api/order.js", "api/order-status.js", "api/feedback.js", "api/health.js",
+  "api/menu.js", "api/orders.js", "api/order.js", "api/order-status.js", "api/feedback.js", "api/health.js", "api/photo.js",
   "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js", "api/admin/feedback.js", "api/admin/menu.js",
   "server/validate.js", "server/supabase.js", "server/admin.js", "server/http.js", "server/memory.js", "server/ratelimit.js",
-  "server/menu-sync.js",
-  "api-client.js", "theme.js", "theme-init.js", "admin.html", "admin.js", "order-state.js",
+  "server/menu-sync.js", "server/menu-editor.js",
+  "api-client.js", "theme.js", "theme-init.js", "admin.html", "admin.js", "menu-editor.js", "order-state.js",
 ];
 for (const f of apiFiles) ok(existsSync(join(root, f)), `${f} (no existe)`);
-for (const f of ["api/menu.js", "api/orders.js", "api/order.js", "api/health.js", "api/order-status.js", "api/feedback.js",
+for (const f of ["api/menu.js", "api/orders.js", "api/order.js", "api/health.js", "api/order-status.js", "api/feedback.js", "api/photo.js",
                  "api/admin/orders.js", "api/admin/status.js", "api/admin/metrics.js", "api/admin/feedback.js", "api/admin/menu.js"]) {
   const p = join(root, f);
   if (!existsSync(p)) continue;
@@ -245,17 +245,37 @@ for (const f of ["api/menu.js", "api/orders.js", "api/order.js", "api/health.js"
   ok(/runtime:\s*"nodejs"/.test(src), `${f}: falta config runtime nodejs`);
   ok(!/unsafe-inline|eval\(/.test(src), `${f}: no debe usar eval/unsafe-inline`);
 }
+// El plan Hobby de Vercel admite como máximo 12 Serverless Functions por
+// despliegue y cada archivo de api/ cuenta como una: si se supera, el deploy
+// falla con "exceeded_serverless_functions_per_deployment". Las rutas se
+// agrupan por recurso (p. ej. /api/photo hace POST y GET).
+const FN_LIMIT = 12;
+const fnFiles = [];
+(function walk(dir, rel) {
+  for (const name of readdirSync(join(root, dir))) {
+    const full = rel ? `${rel}/${name}` : name;
+    if (statSync(join(root, dir, name)).isDirectory()) walk(`${dir}/${name}`, full);
+    else if (name.endsWith(".js")) fnFiles.push(full);
+  }
+})(join("api"), "api");
+ok(fnFiles.length <= FN_LIMIT, `api/: ${fnFiles.length} funciones superan el límite de ${FN_LIMIT} del plan Hobby de Vercel`);
+
 if (existsSync(join(root, "admin.html"))) {
   const doc = readFileSync(join(root, "admin.html"), "utf8");
   ok(/<meta name="robots" content="noindex, nofollow">/.test(doc), "admin.html: debe llevar noindex");
   ok(!/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/.test(doc), "admin.html: sin scripts inline (CSP)");
   ok(!/<style>/.test(doc) && !/style="/.test(doc), "admin.html: sin estilos inline (CSP)");
   ok(doc.includes('type="module" src="admin.js"'), "admin.html: debe cargar admin.js como módulo");
+  ok(doc.includes('id="editor"'), "admin.html: falta el editor de la carta");
+  ok(!/<dialog[^>]*style=/.test(doc), "admin.html: diálogos sin estilos inline");
 }
 if (existsSync(vercelPath)) {
   const v = JSON.parse(readFileSync(vercelPath, "utf8"));
   const csp = (v.headers.find(h => h.source === "/(.*)")?.headers || []).find(h => h.key === "Content-Security-Policy")?.value || "";
   ok(csp.includes("connect-src 'self' https://lnumczkramhhfsyfphgr.supabase.co"), "vercel.json: CSP connect-src debe permitir Supabase Auth (login del panel)");
+  ok(csp.includes("img-src 'self' data: blob: https://feinkost.vercel.app https://lnumczkramhhfsyfphgr.supabase.co"), "vercel.json: CSP img-src debe permitir las fotos en Supabase Storage");
+  const serveSrc = existsSync(join(root, "scripts/serve.mjs")) ? readFileSync(join(root, "scripts/serve.mjs"), "utf8") : "";
+  ok(serveSrc.includes("img-src 'self' data: blob: https://feinkost.vercel.app https://lnumczkramhhfsyfphgr.supabase.co"), "serve.mjs: CSP img-src debe permitir Supabase Storage (paridad con producción)");
 }
 if (existsSync(join(root, "sw.js"))) {
   const sw = readFileSync(join(root, "sw.js"), "utf8");
@@ -267,5 +287,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `OK: ${htmlRefs.length} assets de HTML + ${cssRefs.length} de CSS + fotos, manifest, sitemap, sw, vercel.json y API (${apiFiles.length} archivos + 11 funciones) verificados.`
+  `OK: ${htmlRefs.length} assets de HTML + ${cssRefs.length} de CSS + fotos, manifest, sitemap, sw, vercel.json y API (${apiFiles.length} archivos + ${fnFiles.length}/${FN_LIMIT} funciones) verificados.`
 );

@@ -166,6 +166,19 @@ export const hoursItems = (site = SITE) =>
 export const hoursSummary = (site = SITE) =>
   site.hours.map(h => `${h.short} ${h.open}–${h.close}`).join(" · ");
 
+/**
+ * URL de la foto de un plato. `img` puede ser un archivo del repo
+ * ("california.webp" → photos/), una URL pública de Supabase Storage
+ * (https://…/storage/v1/object/public/menu/…) o un data: URL (modo memoria).
+ * Devuelve "" si no hay foto.
+ */
+export function photoUrl(img){
+  const v = typeof img === "string" ? img.trim() : "";
+  if (!v) return "";
+  if (/^(https?:|data:image\/|\/)/i.test(v)) return v;
+  return `photos/${v}`;
+}
+
 /** Ítem estrella del catálogo vigente (el primer `featured` que tenga variantes o extras). */
 export const starItem = (cats = activeCats()) => {
   const all = cats.flatMap(c => c.items || []);
@@ -185,7 +198,7 @@ export function starStrings(cats = activeCats()){
     starPrice: fmt(it.p),
     starVariants: variants ? `Variantes: ${variants}` : "",
     starExtras: extras ? `Extras: ${extras}` : "",
-    starImg: it.img ? `photos/${it.img}` : "",
+    starImg: photoUrl(it.img),
   };
 }
 
@@ -769,8 +782,9 @@ function renderTabs(){
 
 /* ===== Tarjetas del menú ===== */
 function cardHTML(m, catKey){
-  const pic = m.img
-    ? `<img class="card-img" src="photos/${esc(m.img)}" alt="${esc(m.n)}" loading="lazy" width="800" height="600">`
+  const photo = photoUrl(m.img);
+  const pic = photo
+    ? `<img class="card-img" src="${esc(photo)}" alt="${esc(m.n)}" loading="lazy" width="800" height="600">`
     : "";
   const out = !isAvailable(m);
   const badges = [
@@ -986,7 +1000,7 @@ function renderConfig(){
   const editing = configState.editKey;
   body.innerHTML = `
     <div class="cfg-head">
-      ${m.img ? `<img class="cfg-img" src="photos/${esc(m.img)}" alt="" width="96" height="96">` : ""}
+      ${photoUrl(m.img) ? `<img class="cfg-img" src="${esc(photoUrl(m.img))}" alt="" width="96" height="96">` : ""}
       <div>
         <h3 id="cfgTitle">${esc(m.n)}</h3>
         <p class="cfg-desc">${esc(m.d)}</p>

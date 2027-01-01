@@ -16,6 +16,7 @@
 import { CATS } from "../app.js";
 import { pgGet, pgRpc, pgInsert, pgDelete, supaConfigured, memoryMode } from "./supabase.js";
 import { syncCatalog, memGet } from "./memory.js";
+import { rowsToCatalog } from "./menu-editor.js";
 
 /* RPC transaccional (supabase/migrations/..._sync_menu_catalog.sql). */
 export const SYNC_RPC = "sync_menu_catalog";
@@ -145,6 +146,97 @@ export function keepAvailability(payload, dbItems) {
   return {
     ...payload,
     items: payload.items.map(i => (off.get(i.id) === true ? { ...i, available: false } : i)),
+  };
+}
+
+/**
+ * Publica un catálogo ya armado (filas de menu_*) en la BD. Lo usa el editor
+ * de la carta del panel (`POST /api/admin/menu {action:"save"}`) y el
+ * publicador de CATS. A diferencia de `publishMenu`, respeta la disponibilidad
+ * tal cual viene en `payload` (el editor manda la carta completa).
+ *
+ * Devuelve { ok, changed, counts, via } o { ok:false, error, message }.
+ */
+export async function publishCatalog(payload, { force = false } = {}) {
+  const counts = {
+    categories: payload.categories.length,
+    items: payload.items.length,
+    options: payload.options.length,
+  };
+  if (memoryMode()) {
+    const db = {
+      categories: memGet("menu_categories?select=*&order=position.asc"),
+      items: memGet("menu_items?select=*&order=position.asc"),
+      options: memGet("menu_options?select=*&order=position.asc"),
+    };
+    if (!force && diffCatalog(db, payload).matches) {
+      return { ok: true, source: "memory", counts, changed: false, inSync: true };
+    }
+    const res = await pgRpc(SYNC_RPC, {
+      p_categories: payload.categories,
+      p_items: payload.items,
+      p_options: payload.options,
+      p_force: force === true,
+    });
+    if (res && res.ok === false) {
+      return { ok: false, source: "memory", counts, error: res.error || "sync_failed", message: res.message || null };
+    }
+    return { ok: true, source: "memory", counts, changed: true, via: "rpc", dbCounts: res?.counts || counts };
+  }
+  if (!supaConfigured()) return { ok: false, source: "none", counts, error: "not_configured" };
+
+  const db = await readDbMenu();
+  if (!force && db && diffCatalog(db, payload).matches) {
+    return { ok: true, source: "db", counts, changed: false, inSync: true };
+  }
+
+  try {
+    const res = await pgRpc(SYNC_RPC, {
+      p_categories: payload.categories,
+      p_items: payload.items,
+      p_options: payload.options,
+      p_force: force === true,
+    });
+    if (res && res.ok !== false) {
+      return { ok: true, source: "db", counts, changed: true, via: "rpc", dbCounts: res?.counts || counts };
+    }
+    if (res && res.error) return { ok: false, source: "db", counts, error: res.error, message: res.message || null };
+  } catch (e) {
+    const msg = String((e && e.message) || "");
+    if (!/does not exist|PGRST202|schema cache|404/i.test(msg)) {
+      return { ok: false, source: "db", counts, error: "rpc_failed", message: msg.slice(0, 200) };
+    }
+  }
+
+  // Sin la RPC (migración pendiente): reemplazo por PostgREST, sin transacción
+  try {
+    await pgDelete("menu_options?id=neq.__none__");
+    await pgDelete("menu_items?id=neq.__none__");
+    await pgDelete("menu_categories?key=neq.__none__");
+    await pgInsert("menu_categories", payload.categories);
+    if (payload.items.length) await pgInsert("menu_items", payload.items);
+    if (payload.options.length) await pgInsert("menu_options", payload.options);
+    return { ok: true, source: "db", counts, changed: true, via: "rest" };
+  } catch (e) {
+    return { ok: false, source: "db", counts, error: "rest_failed", message: String((e && e.message) || "").slice(0, 200) };
+  }
+}
+
+/** Lee la carta publicada como catálogo editable (filas de la BD → panel). */
+export async function readPublishedCatalog() {
+  const read = memoryMode()
+    ? {
+        categories: memGet("menu_categories?select=*&order=position.asc"),
+        items: memGet("menu_items?select=*&order=position.asc"),
+        options: memGet("menu_options?select=*&order=position.asc"),
+      }
+    : await readDbMenu();
+  if (!read) return { ok: false, source: memoryMode() ? "memory" : "db", error: "db_unreachable" };
+  return {
+    ok: true,
+    source: memoryMode() ? "memory" : "db",
+    rows: read,
+    catalog: rowsToCatalog(read),
   };
 }
 
