@@ -74,7 +74,7 @@ Requisito: **Node.js ≥ 20** (solo para los scripts; la página en sí no lo ne
 
 ```bash
 npm run serve       # → http://localhost:3000 (estáticos + /api; sin Supabase usa backend en memoria)
-npm test            # tests unitarios + integración de la API (173, sin red)
+npm test            # tests unitarios + integración de la API (200, sin red)
 npm run check       # verifica assets, manifest, sitemap, sw, legales, CSP y cabeceras
 npm run smoke:api   # smoke HTTP contra el servidor local (o: node scripts/smoke-api.mjs <url>)
 ```
@@ -682,7 +682,7 @@ su versión de día y de noche con contraste WCAG AA verificado por los tests.
 ## CI
 
 `.github/workflows/ci.yml` corre en cada push/PR: `node --check` de todo el
-JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 173:
+JavaScript (frontend y `api/`/`server/`), los tests (`npm test`, hoy 200:
 frontend + tema + feedback + validación del backend + integración de las
 funciones `/api` con backend en memoria, sin red), el check de assets/CSP
 (`npm run check`) y el smoke HTTP de
