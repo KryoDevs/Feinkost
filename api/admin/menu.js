@@ -2,8 +2,12 @@
  * GET  /api/admin/menu — lista plana del catálogo (id, nombre, categoría, precio, disponible).
  * GET  /api/admin/menu?check=1 — estado de la carta publicada frente a CATS
  *                         (¿coincide la BD con app.js? `inSync`, `drift`).
- * POST /api/admin/menu  — dos acciones según el cuerpo:
+ * GET  /api/admin/menu?edit=1  — carta publicada como catálogo editable
+ *                         (categorías con platos, variantes, extras y build).
+ * POST /api/admin/menu  — tres acciones según el cuerpo:
  *   { "action": "sync", "force"?: true }  → publica CATS en la BD (atómico).
+ *   { "action": "save", "catalog": [...], "force"?: true } → guarda la carta
+ *                                          armada en el editor del panel.
  *   { "id": "<plato>", "available": true|false } → marca agotado/disponible.
  * Requiere admin (X-Admin-Token o sesión Supabase Auth de un admin_users).
  *
@@ -15,7 +19,8 @@ import { pgRpc, supaConfigured } from "../../server/supabase.js";
 import { requireAdmin } from "../../server/admin.js";
 import { jsonResponse, readJson } from "../../server/http.js";
 import { listMenuItems } from "../menu.js";
-import { menuStatus, publishMenu } from "../../server/menu-sync.js";
+import { menuStatus, publishMenu, publishCatalog, readPublishedCatalog } from "../../server/menu-sync.js";
+import { prepareCatalog, catalogToRows } from "../../server/menu-editor.js";
 
 export const config = { runtime: "nodejs" };
 
@@ -43,6 +48,25 @@ export async function fetch(request) {
 
   if (request.method === "GET") {
     const url = new URL(request.url);
+    if (url.searchParams.get("edit") === "1") {
+      try {
+        const res = await readPublishedCatalog();
+        if (!res.ok) {
+          return jsonResponse(502, { error: res.error, message: "No pudimos leer la carta publicada." });
+        }
+        return jsonResponse(200, {
+          ok: true, via: auth.via, source: res.source,
+          catalog: res.catalog,
+          counts: {
+            categories: res.rows.categories.length,
+            items: res.rows.items.length,
+            options: res.rows.options.length,
+          },
+        });
+      } catch {
+        return jsonResponse(500, { error: "read_failed", message: "No pudimos leer la carta publicada." });
+      }
+    }
     if (url.searchParams.get("check") === "1") {
       try {
         const st = await menuStatus();
@@ -65,10 +89,41 @@ export async function fetch(request) {
   }
 
   if (request.method === "POST") {
-    const parsed = await readJson(request, 16384);
+    // Un catálogo completo con fotos en modo memoria (data: URL) puede pesar:
+    // el editor manda la carta entera. En producción las fotos son URLs.
+    const parsed = await readJson(request, 512 * 1024);
     if (parsed.tooLarge) return jsonResponse(413, { error: "payload_too_large" });
     if (parsed.invalid) return jsonResponse(400, { error: "invalid_json" });
     const body = parsed.value;
+
+    // Guardar la carta armada en el editor del panel (catálogo completo)
+    if (body && body.action === "save") {
+      if (body.force !== undefined && typeof body.force !== "boolean") {
+        return jsonResponse(422, { error: "invalid_force", message: "force debe ser true o false." });
+      }
+      const prepared = prepareCatalog(body.catalog);
+      if (!prepared.ok) {
+        return jsonResponse(422, { error: prepared.error, message: prepared.message, where: prepared.where || null });
+      }
+      try {
+        const rows = catalogToRows(prepared.catalog);
+        const res = await publishCatalog(rows, { force: body.force === true });
+        if (!res.ok) {
+          return jsonResponse(syncErrorStatus(res.error), {
+            error: res.error || "sync_failed",
+            message: res.message || "No pudimos guardar la carta en la base de datos.",
+          });
+        }
+        return jsonResponse(200, {
+          ok: true, via: auth.via, source: res.source,
+          changed: res.changed === true, inSync: true,
+          counts: res.counts, dbCounts: res.dbCounts || res.counts,
+          ...(res.via ? { how: res.via } : {}),
+        });
+      } catch (e) {
+        return jsonResponse(500, { error: "sync_failed", message: String((e && e.message) || "").slice(0, 200) });
+      }
+    }
 
     // Publicar la carta (CATS → BD) de una sola vez
     if (body && body.action === "sync") {

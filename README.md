@@ -20,14 +20,15 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v13
+sw.js                      service worker (precache + offline básico), versión v14
 theme-init.js              aplica el tema claro/noche guardado antes del primer pintado (en el <head>)
 theme.js                   lógica del tema (botón sol/luna, theme-color, favicon) para la portada y el panel
 robots.txt, sitemap.xml    SEO técnico
 vercel.json                deploy estático + funciones /api + caché + CSP y cabeceras
 api-client.js              cliente de la API para el navegador (createOrder, getOrder, getMenu, sendFeedback, waitForOrderChange)
 order-state.js             persistencia y helpers del último pedido (localStorage 24 h, ?order=<uuid>)
-admin.html, admin.js       panel del local: login (Supabase Auth), pedidos, estados, métricas y buzón de opiniones
+admin.html, admin.js       panel del local: login (Supabase Auth), pestañas Pedidos / Carta / Opiniones, métricas y editor de la carta
+menu-editor.js             lógica pura del editor de la carta (ids, validación en cliente, leer y comprimir fotos)
 api/                       Vercel Functions (firma Web: export fetch(request) → Response)
   menu.js                  GET  /api/menu            catálogo público (BD; fallback snapshot)
   orders.js                POST /api/orders          crear pedido validado (precio en servidor)
@@ -35,10 +36,14 @@ api/                       Vercel Functions (firma Web: export fetch(request) �
   order-status.js          POST /api/order-status    cambiar estado con X-Admin-Token
   feedback.js              POST /api/feedback        buzón de opiniones (sugerencias, felicitaciones, reclamos)
   health.js                GET  /api/health          health check para monitoreo
+  photo.js                 POST /api/photo           sube la foto de un plato a Supabase Storage (bucket `menu`, admin)
+                           GET  /api/photo?name=     foto del menú en modo memoria (en producción la sirve Storage)
+                           (una sola función para GET y POST: el plan Hobby de Vercel
+                            admite 12 funciones por despliegue y ya usamos las 12)
   admin/orders.js          GET  /api/admin/orders    pedidos recientes (admin)
   admin/status.js          POST /api/admin/status    cambiar estado (admin)
   admin/metrics.js         GET  /api/admin/metrics   métricas JSON, ?daily=14 (serie por día) o ?format=prom
-  admin/menu.js            GET/POST /api/admin/menu  catálogo, disponibilidad y publicar la carta
+  admin/menu.js            GET/POST /api/admin/menu  catálogo, disponibilidad, leer/guardar la carta y publicarla
   admin/feedback.js        GET/POST /api/admin/feedback  buzón de opiniones (admin)
 server/                    lógica compartida del backend (sin dependencias)
   validate.js              DTO, validación y recálculo de precios con el catálogo real (+ validateFeedback)
@@ -47,6 +52,8 @@ server/                    lógica compartida del backend (sin dependencias)
   http.js                  helpers de respuesta JSON/HTTP
   ratelimit.js             rate limit por IP hasheada (compartido por pedidos y feedback)
   memory.js                backend en memoria SOLO para dev/tests (FEINKOST_MEMORY=1)
+  menu-sync.js             publicar la carta (CATS o la del editor) y estado de sincronía
+  menu-editor.js           normalizar/validar el catálogo editable y convertirlo a filas de la BD
 tests/
   app.test.mjs             tests del frontend (DOM puro, node:test)
   server.test.mjs          tests de validación, precios y auth del backend
@@ -185,6 +192,37 @@ Detalles que importan:
 - El **smoke de producción** (`scripts/smoke-api.mjs` con token) comprueba que
   la carta de la BD coincide con la del código y falla si hay deriva.
 
+### Editar la carta desde el panel (editor integrado)
+
+La pestaña **Carta** de `/admin.html` trae un editor completo que trabaja sobre
+la carta publicada en la base de datos (no sobre `CATS`):
+
+- **Categorías**: crear, renombrar y eliminar (la clave no se cambia: es la FK
+  de los platos y de los pedidos).
+- **Platos**: nombre, descripción e **ingredientes**, precio, **foto**,
+  destacado (★), disponible, **variantes** (opción obligatoria), **extras**
+  (opción opcional, los ingredientes del «arma el tuyo») y la regla de
+  **armado** (mín./máx. de ingredientes). Se pueden reordenar y mover entre
+  categorías.
+- **Fotos**: el navegador recorta/comprime a WebP (máx. 1280 px) y la sube a
+  `POST /api/photo`; el servidor valida el tipo por *magic bytes* (PNG,
+  JPEG o WebP, hasta 900 KB) y la guarda en **Supabase Storage** (bucket público
+  `menu`, nombre `menu-<hash>.<ext>`). `img` admite un archivo del repo
+  (`california.webp`), la URL pública de Storage o un data URL (modo memoria).
+- **Guardar carta** (`POST /api/admin/menu {action:"save", catalog}`) valida en
+  cliente y servidor (claves e ids únicos, precios, armado, opciones repetidas)
+  y publica todo con la RPC transaccional. Si el recorte deja menos de la mitad
+  de platos que la carta publicada, el servidor responde `409 would_shrink` y el
+  panel pide confirmación antes de reintentar con `force: true`.
+- **Disponibilidad en caliente** (marcar agotado) sigue siendo inmediata y se
+  refleja también en la copia del editor, para que un guardado posterior no
+  reactive lo agotado.
+- **Sin cambios hasta guardar**: el editor trabaja sobre una copia local; un
+  borrador sin guardar avisa al cerrar la pestaña y al pulsar «Publicar carta».
+- El módulo `menu-editor.js` (raíz) concentra la lógica pura del editor
+  (slugs, ids únicos, movimientos, validación en cliente y compresión de
+  imágenes) y la comparten los tests sin necesitar DOM.
+
 ### Datos del negocio: `SITE`
 
 Todos los datos del negocio viven en el objeto **`SITE`** al principio de
@@ -286,7 +324,10 @@ precios o disponibilidad en caliente: editar las tablas `menu_*` en Supabase
 | GET | `/api/admin/metrics` | admin | métricas (`?daily=14` serie por día; `?format=prom` para Prometheus) |
 | GET | `/api/admin/menu` | admin | platos con su disponibilidad (`{items:[{id,name,categoryKey,categoryName,price,available}]}`) |
 | GET | `/api/admin/menu?check=1` | admin | carta publicada vs. `CATS`: `inSync`, `counts`, `dbCounts`, `drift` |
-| POST | `/api/admin/menu` | admin | `{action:"sync", force?}` publica la carta; `{id, available}` marca agotado/disponible |
+| POST | `/api/admin/menu` | admin | `{action:"sync", force?}` publica la carta; `{action:"save", catalog, force?}` guarda la carta del editor; `{id, available}` marca agotado/disponible |
+| GET | `/api/admin/menu?edit=1` | admin | carta publicada como catálogo editable (categorías, platos, variantes, extras y armado) |
+| POST | `/api/photo` | admin | `{dataUrl}` → sube la foto del plato a Supabase Storage (`{img, name, bytes}`) |
+| GET | `/api/photo?name=` | pública | foto del menú servida en modo memoria (404 en producción: la sirve Storage) |
 | GET | `/api/admin/feedback` | admin | últimos mensajes del buzón (`?limit=`) |
 | POST | `/api/admin/feedback` | admin | marcar/desmarcar un mensaje como atendido (`{id, handled}`) |
 
@@ -564,11 +605,11 @@ Cómo funciona:
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v13`): precachea estilos, JS, logo,
+- **Service worker** (`sw.js`, versión `v14`): precachea estilos, JS, logo,
   iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
-    `sw.js` (p. ej. a `v13`).
+    `sw.js` (p. ej. a `v14`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).

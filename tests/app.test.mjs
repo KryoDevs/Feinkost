@@ -428,7 +428,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v13"/);
+  assert.match(sw, /const VERSION = "v14"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -461,6 +461,11 @@ test("vercel.json define cabeceras de caché para HTML, JS/CSS, fotos e iconos",
   // debe llegar en la siguiente carga
   assert.match(bySource["/admin.html"].find(h => h.key === "Cache-Control").value, /max-age=0/);
   assert.match(bySource["/admin.js"].find(h => h.key === "Cache-Control").value, /max-age=0/);
+  // El módulo del editor que carga el panel tampoco se cachea
+  assert.match(bySource["/menu-editor.js"].find(h => h.key === "Cache-Control").value, /max-age=0/);
+  // Las fotos subidas desde el editor viven en Supabase Storage: la CSP lo permite
+  const csp = bySource["/(.*)"].find(h => h.key === "Content-Security-Policy").value;
+  assert.match(csp, /img-src 'self' data: blob: https:\/\/feinkost\.vercel\.app https:\/\/lnumczkramhhfsyfphgr\.supabase\.co/);
 });
 
 /* ===== Fase 7: legal, conversión y pulido ===== */
@@ -1067,7 +1072,7 @@ test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la 
   assert.match(adminJs, /import \{ setupTheme \} from "\.\/theme\.js"/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/theme-init.js"') && sw.includes('"/theme.js"'), "sw precachea el tema");
-  assert.match(sw, /const VERSION = "v13"/);
+  assert.match(sw, /const VERSION = "v14"/);
 });
 
 test("feedback: validación del cliente coherente con el servidor", async () => {
@@ -1133,7 +1138,7 @@ test("index.html: sección de feedback accesible, enlazada desde el menú y el p
   assert.match(term, /index\.html#feedback/);
   // El panel tiene la bandeja de opiniones
   const admin = await readFile(new URL("../admin.html", import.meta.url), "utf8");
-  assert.match(admin, /<section id="inbox" aria-labelledby="inbox-t">/);
+  assert.match(admin, /<section id="inbox" aria-labelledby="inbox-t" data-sec="inbox">/);
   assert.match(admin, /<h2 id="inbox-t">Buzón de opiniones<\/h2>/);
   assert.match(admin, /<div id="feedbackList" aria-live="polite"><\/div>/);
   const adminJs = await readFile(new URL("../admin.js", import.meta.url), "utf8");
@@ -1268,7 +1273,11 @@ test("app.js escapa los atributos que salen del catálogo (BD) y no arma selecto
   for (const attr of ["data-card", "data-cat", "data-config", "data-block", "data-toggle", "data-tab"]) {
     assert.doesNotMatch(src, new RegExp(`${attr}="\\$\\{(?!esc\\()`), `${attr} debe ir con esc()`);
   }
-  assert.match(src, /src="photos\/\$\{esc\(m\.img\)\}"/, "la ruta de la foto se escapa");
+  // La foto puede ser un archivo del repo, una URL de Storage o un data: URL:
+  // se resuelve con photoUrl() y el atributo se escapa igual
+  assert.match(src, /const photo = photoUrl\(m\.img\);/);
+  assert.match(src, /<img class="card-img" src="\$\{esc\(photo\)\}"/, "la ruta de la foto se escapa");
+  assert.match(src, /export function photoUrl\(img\)\{/);
   assert.match(src, /c\.dataset\.card === id/, "updateCard compara por dataset, sin selector CSS");
   assert.match(src, /el\.dataset\.toggle === k/);
 });
@@ -1356,7 +1365,7 @@ test("app.js: seguimiento persistente, chip de estado y sondeo en vivo", async (
   assert.match(app, /addEventListener\("visibilitychange", \(\) => \{\s*\n\s*if \(document\.hidden\) return;/);
 });
 
-test("sw.js precachea order-state.js (v13) y styles.css: chip del pedido", async () => {
+test("sw.js precachea order-state.js y styles.css: chip del pedido", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/order-state.js"'), "sw precachea order-state.js");
@@ -1375,11 +1384,12 @@ test("admin.html: secciones nuevas (auto-actualización, últimos 14 días, men�
   const { readFile } = await import("node:fs/promises");
   const doc = await readFile(new URL("../admin.html", import.meta.url), "utf8");
   assert.match(doc, /<span class="admin-live" id="liveState" data-state="off" role="status" aria-live="polite">Auto-actualización: apagada<\/span>/);
-  assert.match(doc, /<section id="daily" aria-labelledby="daily-t">/);
+  assert.match(doc, /<section id="daily" aria-labelledby="daily-t" data-sec="pedidos">/);
   assert.match(doc, /<div class="admin-daily-bars" id="dailyBars" role="img" aria-label="Ventas por día"><\/div>/);
   assert.match(doc, /<ol class="admin-top" id="topItems"><\/ol>/);
-  assert.match(doc, /<section id="menuAdmin" aria-labelledby="menuAdmin-t">/);
+  assert.match(doc, /<section id="menuAdmin" aria-labelledby="menuAdmin-t" data-sec="carta">/);
   assert.match(doc, /<div id="menuList" class="menu-admin" aria-live="polite"><\/div>/);
+  assert.match(doc, /<div id="editor" class="ed-list" aria-live="polite"><\/div>/);
   assert.match(doc, /id="menuErr" role="alert" hidden/);
   assert.doesNotMatch(doc, /style="|<style>/, "sigue sin estilos inline (CSP)");
 });
@@ -1647,4 +1657,143 @@ test("admin: bloque de publicación de la carta (HTML, JS y CSS) sin estilos inl
   assert.match(css, /\.menu-sync\[data-state="error"\]\{/);
   const printIdx = css.indexOf("@media print{");
   assert.ok(printIdx > css.indexOf(".menu-sync{"), "el bloque va antes de la impresión");
+});
+
+/* ===== Panel: inicio de sesión, pestañas (dashboard) y editor de la carta ===== */
+
+test("admin.html: pestañas del panel y editor de la carta (HTML sin inline, CSP)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const doc = await readFile(new URL("../admin.html", import.meta.url), "utf8");
+  // Login existente (correo + contraseña) y cierre de sesión
+  assert.match(doc, /<section id="panel" hidden>/);
+  assert.match(doc, /id="loginForm"/);
+  assert.match(doc, /id="email"[^>]*autocomplete="username"/);
+  assert.match(doc, /id="pass"[^>]*type="password"/);
+  assert.match(doc, /id="logout"[^>]*hidden/);
+  // Pestañas del dashboard: Pedidos / Carta / Opiniones
+  assert.match(doc, /<nav class="admin-tabs" id="adminTabs" aria-label="Secciones del panel">/);
+  for (const sec of ["pedidos", "carta", "inbox"]) {
+    assert.match(doc, new RegExp(`<button type="button" class="tab" data-sec="${sec}">`), `pestaña ${sec}`);
+  }
+  // Cada sección pertenece a una pestaña
+  assert.match(doc, /<section id="daily" aria-labelledby="daily-t" data-sec="pedidos">/);
+  assert.match(doc, /<section id="menuAdmin" aria-labelledby="menuAdmin-t" data-sec="carta">/);
+  assert.match(doc, /<section id="inbox" aria-labelledby="inbox-t" data-sec="inbox">/);
+  assert.match(doc, /<div id="orders" aria-live="polite" data-sec="pedidos"><\/div>/);
+  // Editor: cabecera, herramientas, estado y lista
+  assert.match(doc, /<div class="ed-head">\s*<h3>Editar la carta<\/h3>/);
+  assert.match(doc, /<button type="button" class="btn-ghost-sm" id="edReload">Recargar<\/button>/);
+  assert.match(doc, /<button type="button" class="btn-ghost-sm" id="edAddCat">\+ Categoría<\/button>/);
+  assert.match(doc, /<button type="button" class="add cfg-add" id="edSaveCarta">Guardar carta<\/button>/);
+  assert.match(doc, /id="edState" role="status" aria-live="polite"/);
+  assert.match(doc, /<div id="editor" class="ed-list" aria-live="polite"><\/div>/);
+  // Diálogo del plato: campos de precio, foto, variantes, extras, armado, destacado/disponible
+  assert.match(doc, /<dialog class="ed-dialog" id="edDialog" aria-labelledby="edTitle">/);
+  for (const id of ["edCat", "edId", "edName", "edDesc", "edPrice", "edPhotoFile", "edPhotoImg", "edPhoto",
+                    "edFeatured", "edAvailable", "edBuildOn", "edBuildMin", "edBuildMax",
+                    "edVariants", "edExtras", "edAddVariant", "edAddExtra", "edDelete", "edCancel", "edSaveItem"]) {
+    assert.ok(doc.includes(`id="${id}"`), `falta #${id} en el diálogo del plato`);
+  }
+  assert.match(doc, /<input id="edPhotoFile" type="file" accept="image\/webp,image\/png,image\/jpeg">/);
+  assert.match(doc, /<input id="edPrice" type="number" min="0" step="1" inputmode="numeric" required>/);
+  assert.match(doc, /<label for="edDesc">Descripción e ingredientes<\/label>/);
+  // Diálogo de categoría
+  assert.match(doc, /<dialog class="ed-dialog ed-dialog-sm" id="edCatDialog" aria-labelledby="edCatTitle">/);
+  for (const id of ["edCatName", "edCatKey", "edCatDelete", "edCatCancel", "edCatSave"]) {
+    assert.ok(doc.includes(`id="${id}"`), `falta #${id} en el diálogo de categoría`);
+  }
+  // Sin estilos ni scripts inline; CSP intacta
+  assert.doesNotMatch(doc, /style="|<style>/);
+  assert.doesNotMatch(doc, /<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/);
+});
+
+test("admin.js: pestañas, editor de carta, guardar y subida de fotos (contratos con la API)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../admin.js", import.meta.url), "utf8");
+  // Pestañas: solo se ve la sección activa
+  assert.match(src, /let activeSec = "pedidos";/);
+  assert.match(src, /function setSection\(sec\)/);
+  assert.match(src, /document\.querySelectorAll\("#adminTabs \[data-sec\]"\)/);
+  // Los botones de las pestañas no se ocultan al cambiar de sección
+  assert.match(src, /if \(el\.closest\("#adminTabs"\)\) return;/);
+  assert.match(src, /setupEditorEvents\(\);\s*\n\s*setSection\("pedidos"\);/);
+  // Carga y guardado del catálogo editable
+  assert.match(src, /const res = await api\("\/api\/admin\/menu\?edit=1"\)/);
+  assert.match(src, /body: JSON\.stringify\(\{ action: "save", catalog, \.\.\.\(force \? \{ force: true \} : \{\}\) \}\)/);
+  assert.match(src, /if \(e\.code !== "would_shrink"\) throw e;/);
+  assert.match(src, /confirm\(`\$\{e\.message \|\| "La carta nueva tiene muchos menos platos/);
+  assert.match(src, /err\.code = data\?\.error \|\| null;/);
+  assert.match(src, /validateCatalogClient, readImageFile, photoSrc, itemSummary,/);
+  assert.match(src, /const check = validateCatalogClient\(catalog\);/);
+  assert.match(src, /async function saveCatalog\(\)/);
+  assert.match(src, /\$\("#edSaveCarta"\)\?\.addEventListener\("click", \(\) => saveCatalog\(\)\)/);
+  assert.match(src, /\$\("#editor"\)\?\.addEventListener\("click", e => \{/);
+  // Diálogo del plato: abrir, leer, guardar y eliminar
+  assert.match(src, /function openItemDialog\(itemId, catKey\)/);
+  assert.match(src, /function readItemDialog\(\)/);
+  assert.match(src, /function saveItemFromDialog\(e\)/);
+  assert.match(src, /function closeItemDialog\(\)/);
+  assert.match(src, /\$\("#edForm"\)\?\.addEventListener\("submit", saveItemFromDialog\)/);
+  assert.match(src, /function deleteCatFromDialog\(\)/);
+  assert.match(src, /\$\("#edCatForm"\)\?\.addEventListener\("submit", saveCatFromDialog\)/);
+  // La clave/id existente no se cambia (rompería pedidos)
+  assert.match(src, /\$\("#edId"\)\.readOnly = !!cat;/);
+  assert.match(src, /\$\("#edCatKey"\)\.readOnly = !!cat;/);
+  // Fotos: el navegador recorta/comprime y se sube como data URL
+  assert.match(src, /async function onPhotoPicked\(file\)/);
+  assert.match(src, /const \{ dataUrl, width, height \} = await readImageFile\(file\)/);
+  assert.match(src, /const res = await api\("\/api\/photo", \{/);
+  assert.match(src, /body: JSON\.stringify\(\{ dataUrl \}\)/);
+  assert.match(src, /function updatePhotoPreview\(\)/);
+  assert.match(src, /\.\/menu-editor\.js";/);
+  // Aviso al salir con cambios sin guardar
+  assert.match(src, /window\.addEventListener\("beforeunload", e => \{/);
+  // El panel arranca en Pedidos y el editor no se carga hasta abrir la pestaña Carta
+  assert.match(src, /if \(activeSec === "carta"\) loadEditorOnce\(\);/);
+  assert.match(src, /if \(!editorLoaded && !editorLoading\) loadEditor\(\);/);
+  // Logout limpia el editor (no queda la carta de la sesión anterior)
+  assert.match(src, /catalog = null;\s*\n\s*catalogDirty = false;\s*\n\s*editorLoaded = false;/);
+});
+
+test("styles.css: pestañas del panel y editor (tokens, sin #fff, antes de imprimir)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  for (const sel of [".admin-tabs{", ".admin-tabs .tab[aria-pressed=\"true\"]", ".ed-head{", ".ed-list{",
+                     ".ed-cat{", ".ed-cat-head{", ".ed-item{", ".ed-thumb{", ".ed-dialog{", ".ed-photo{",
+                     ".ed-opt-row{", ".ed-dialog-foot{", ".ed-danger{"]) {
+    assert.ok(css.includes(sel), `falta ${sel}`);
+  }
+  // Tokens semánticos (nada de colores fijos nuevos) y el bloque va antes de la impresión
+  const edCss = css.slice(css.indexOf(".admin-tabs{"), css.indexOf("@media print{"));
+  assert.doesNotMatch(edCss, /#fff|#ffffff|#000\b/i);
+  assert.match(css, /\.ed-dialog::backdrop\{background:var\(--scrim\)\}/);
+  // Diálogo y editor no se imprimen (solo la comanda)
+  assert.match(css, /@media print\{[\s\S]*\.admin-tabs,\.menu-sync,\.ed-head,#edState,#edErr,#editor,\.ed-dialog\{display:none !important\}/);
+});
+
+test("editor: el módulo cliente expone la lógica pura (sin DOM) y se precachea", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  assert.match(sw, /const VERSION = "v14"/);
+  assert.ok(sw.includes('"/menu-editor.js"'), "sw precachea el módulo del editor");
+  // El módulo no toca el DOM al importarse (solo define funciones)
+  const ed = await import("../menu-editor.js");
+  for (const fn of ["slugify", "uniqueId", "validateCatalogClient", "moveItemToCategory", "photoSrc", "itemSummary"]) {
+    assert.equal(typeof ed[fn], "function", `menu-editor.js debe exportar ${fn}`);
+  }
+});
+
+test("app.js: photoUrl resuelve fotos locales, de Supabase Storage y data URLs", async () => {
+  const { photoUrl } = await import("../app.js");
+  assert.equal(photoUrl("california.webp"), "photos/california.webp");
+  assert.equal(photoUrl(" https://lnumczkramhhfsyfphgr.supabase.co/storage/v1/object/public/menu/menu-abc.webp "),
+    "https://lnumczkramhhfsyfphgr.supabase.co/storage/v1/object/public/menu/menu-abc.webp");
+  assert.equal(photoUrl("data:image/webp;base64,AAAA"), "data:image/webp;base64,AAAA");
+  assert.equal(photoUrl(""), "");
+  assert.equal(photoUrl(null), "");
+  // La tarjeta y el configurador usan photoUrl (no concatenan photos/ a mano)
+  const src = await import("node:fs/promises").then(fs => fs.readFile(new URL("../app.js", import.meta.url), "utf8"));
+  assert.doesNotMatch(src, /src="photos\/\$\{esc\(m\.img\)\}"/, "ya no se asume la carpeta photos/");
+  assert.match(src, /const photo = photoUrl\(m\.img\);/);
+  assert.match(src, /\$\{photoUrl\(m\.img\) \? `<img class="cfg-img" src="\$\{esc\(photoUrl\(m\.img\)\)\}"/);
 });

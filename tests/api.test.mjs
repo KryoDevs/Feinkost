@@ -747,3 +747,186 @@ test("syncErrorStatus: would_shrink es 409, no_configured 503 y el resto 500", a
   assert.equal(mod.syncErrorStatus("sync_failed"), 500);
   assert.equal(mod.syncErrorStatus(undefined), 500);
 });
+
+/* ===== Editor de la carta: leer, guardar (precio/foto/ingredientes) y foto ===== */
+
+test("admin menu ?edit=1: devuelve la carta publicada como catálogo editable y requiere admin", async () => {
+  const noAuth = await call(adminMenu, "/api/admin/menu?edit=1");
+  assert.equal(noAuth.status, 401);
+  const r = await call(adminMenu, "/api/admin/menu?edit=1", { headers: ADMIN });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.ok, true);
+  assert.ok(Array.isArray(r.data.catalog) && r.data.catalog.length >= 5);
+  const tal = r.data.catalog.find(c => c.key === "tal");
+  assert.ok(tal, "la categoría tal está");
+  const myroll = tal.items.find(i => i.id === "myroll");
+  assert.deepEqual(myroll.build, { min: 2, max: 4 });
+  assert.equal(myroll.variants.length, 2);
+  assert.ok(myroll.extras.length >= 10);
+  // Los campos editables están todos
+  for (const k of ["id", "name", "description", "price", "img", "featured", "available", "variants", "extras", "build"]) {
+    assert.ok(k in myroll, `falta ${k}`);
+  }
+});
+
+test("admin menu action save: cambia precio, foto, descripción e ingredientes y se ve en /api/menu", async () => {
+  const before = await call(adminMenu, "/api/admin/menu?edit=1", { headers: ADMIN });
+  const catalog = structuredClone(before.data.catalog);
+  const tal = catalog.find(c => c.key === "tal");
+  const myroll = tal.items.find(i => i.id === "myroll");
+  // Editar: precio, foto (data URL de 1x1 webp), descripción, un extra con precio y uno nuevo
+  myroll.price = 4200;
+  myroll.description = "Armado nuevo con ingredientes frescos.";
+  myroll.img = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/vuUAAA=";
+  myroll.extras.find(e => e.id === "palta").price = 900;
+  myroll.extras.push({ id: "jengibre", name: "Jengibre encurtido", price: 600 });
+  myroll.variants.push({ id: "temporada", name: "Frito en panko + sésamo", price: 1200 });
+  const save = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN,
+    body: { action: "save", catalog },
+  });
+  assert.equal(save.status, 200, JSON.stringify(save.data));
+  assert.equal(save.data.ok, true);
+  assert.equal(save.data.changed, true);
+
+  // La carta pública lo refleja
+  const pub = await call(menuHandler, "/api/menu");
+  const pubMyroll = pub.data.menu.flatMap(c => c.items).find(i => i.id === "myroll");
+  assert.equal(pubMyroll.p, 4200);
+  assert.equal(pubMyroll.d, "Armado nuevo con ingredientes frescos.");
+  assert.equal(pubMyroll.extras.find(e => e.id === "palta").p, 900);
+  assert.equal(pubMyroll.extras.find(e => e.id === "jengibre").p, 600);
+  assert.equal(pubMyroll.variants.find(v => v.id === "temporada").p, 1200);
+  assert.ok(pubMyroll.img.startsWith("data:image/webp;base64,"), "la foto subida viaja en la carta pública");
+  assert.deepEqual(pubMyroll.build, { min: 2, max: 4 }, "la regla de armado se conserva");
+
+  // Un pedido usa el precio nuevo
+  const order = await call(orders, "/api/orders", {
+    method: "POST", headers: { "x-forwarded-for": "203.0.113.77" },
+    body: { items: [{ key: "myroll|clasico|palta,jengibre", qty: 1 }], clientToken: "tok_edit_" + Math.random().toString(36).slice(2, 10) },
+  });
+  assert.equal(order.status, 201, JSON.stringify(order.data));
+  assert.equal(order.data.total, 4200 + 900 + 600);
+
+  // Restaurar la carta original (CATS) para el resto de los tests
+  const back = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { action: "sync" } });
+  assert.equal(back.status, 200, JSON.stringify(back.data));
+  const after = await call(menuHandler, "/api/menu");
+  assert.equal(after.data.menu.flatMap(c => c.items).find(i => i.id === "myroll").p, 3900);
+});
+
+test("admin menu action save: valida el catálogo y no guarda nada si es inválido", async () => {
+  const before = await call(menuHandler, "/api/menu");
+  const countBefore = before.data.menu.length;
+  const bad = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN,
+    body: { action: "save", catalog: [{ key: "tal", name: "X", items: [{ id: "a", name: "A", price: -1 }] }] },
+  });
+  assert.equal(bad.status, 422);
+  assert.equal(bad.data.error, "invalid_price");
+  const empty = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN, body: { action: "save", catalog: [] },
+  });
+  assert.equal(empty.status, 422);
+  assert.equal(empty.data.error, "empty_catalog");
+  const noAuth = await call(adminMenu, "/api/admin/menu", { method: "POST", body: { action: "save", catalog: [] } });
+  assert.equal(noAuth.status, 401);
+  // La carta publicada sigue intacta
+  const after = await call(menuHandler, "/api/menu");
+  assert.equal(after.data.menu.length, countBefore);
+});
+
+test("admin photo: sube una foto (WebP/PNG/JPEG por magic bytes), valida y requiere admin", async () => {
+  const { fetch: photoHandler } = await import("../api/photo.js");
+  const callPhoto = async (body, headers = ADMIN) => {
+    const res = await photoHandler(new Request("https://feinkost.vercel.app/api/photo", {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
+    }));
+    const text = await res.text();
+    let data = null; try { data = JSON.parse(text); } catch {}
+    return { status: res.status, data };
+  };
+  const noAuth = await callPhoto({ dataUrl: "data:image/webp;base64,AAAA" }, {});
+  assert.equal(noAuth.status, 401);
+
+  // PNG 1x1 real (magic bytes PNG)
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const ok = await callPhoto({ dataUrl: png });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.ok, true);
+  assert.match(ok.data.name, /^menu-[0-9a-f]{16}\.png$/);
+  assert.ok(ok.data.img, "devuelve la URL de la foto");
+  // Misma foto otra vez → mismo nombre (content-addressed)
+  const again = await callPhoto({ dataUrl: png });
+  assert.equal(again.data.name, ok.data.name);
+
+  // Basura: no es imagen
+  const notImg = await callPhoto({ dataUrl: "data:image/png;base64,aGVsbG8gbXVuZG8gZXN0byBubyBlcyB1bmEgaW1hZ2Vu" });
+  assert.equal(notImg.status, 422);
+  assert.equal(notImg.data.error, "invalid_photo");
+  // Tipo no aceptado
+  const gif = await callPhoto({ dataUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" });
+  assert.equal(gif.status, 422);
+  // Cuerpo que no es data URL de imagen
+  const badBody = await callPhoto({ dataUrl: "javascript:alert(1)" });
+  assert.equal(badBody.status, 422);
+  const noBody = await callPhoto({});
+  assert.equal(noBody.status, 422);
+});
+
+test("photo (modo memoria): sirve la foto subida y rechaza nombres raros o fuera de memoria", async () => {
+  const { fetch: photoHandler } = await import("../api/photo.js");
+  const { fetch: servePhoto } = await import("../api/photo.js");
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const up = await photoHandler(new Request("https://feinkost.vercel.app/api/photo", {
+    method: "POST", headers: { "Content-Type": "application/json", ...ADMIN }, body: JSON.stringify({ dataUrl: png }),
+  }));
+  const upData = await up.json();
+  assert.equal(upData.ok, true);
+  assert.equal(upData.img, `/api/photo?name=${upData.name}`);
+  // Se sirve con su content-type
+  const got = await servePhoto(new Request(`https://feinkost.vercel.app${upData.img}`));
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get("content-type"), "image/png");
+  assert.equal((await got.arrayBuffer()).byteLength > 0, true);
+  // Nombre con ruta o inexistente → 404
+  const bad = await servePhoto(new Request("https://feinkost.vercel.app/api/photo?name=../../etc/passwd"));
+  assert.equal(bad.status, 404);
+  const missing = await servePhoto(new Request("https://feinkost.vercel.app/api/photo?name=menu-0000000000000000.png"));
+  assert.equal(missing.status, 404);
+});
+
+test("admin menu action save: protege de borrar la carta por error (would_shrink) y force lo permite", async () => {
+  const before = await call(adminMenu, "/api/admin/menu?edit=1", { headers: ADMIN });
+  const catalog = structuredClone(before.data.catalog);
+  const total = catalog.reduce((a, c) => a + c.items.length, 0);
+  // Recorte a 2 categorías con 1 plato cada una (mucho menos de la mitad)
+  const shrunk = catalog.slice(0, 2).map(c => ({ ...c, items: c.items.slice(0, 1) }));
+  const res = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN, body: { action: "save", catalog: shrunk },
+  });
+  assert.equal(res.status, 409, JSON.stringify(res.data));
+  assert.equal(res.data.error, "would_shrink");
+  assert.match(res.data.message, /2 platos/);
+  const mid = await call(menuHandler, "/api/menu");
+  assert.equal(mid.data.menu.flatMap(c => c.items).length, total, "la carta publicada quedó intacta");
+  // Con force se aplica de verdad
+  const forced = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN, body: { action: "save", catalog: shrunk, force: true },
+  });
+  assert.equal(forced.status, 200, JSON.stringify(forced.data));
+  assert.equal(forced.data.counts.items, 2);
+  const after = await call(menuHandler, "/api/menu");
+  assert.equal(after.data.menu.flatMap(c => c.items).length, 2);
+  assert.equal(after.data.menu.length, 2);
+  // force con tipo inválido se rechaza
+  const badForce = await call(adminMenu, "/api/admin/menu", {
+    method: "POST", headers: ADMIN, body: { action: "save", catalog: shrunk, force: "yes" },
+  });
+  assert.equal(badForce.status, 422);
+  assert.equal(badForce.data.error, "invalid_force");
+  // Restaurar la carta completa para el resto de la suite
+  const back = await call(adminMenu, "/api/admin/menu", { method: "POST", headers: ADMIN, body: { action: "sync" } });
+  assert.equal(back.status, 200, JSON.stringify(back.data));
+  assert.equal(back.data.counts.items, total);
+});

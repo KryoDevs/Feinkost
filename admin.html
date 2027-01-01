@@ -48,9 +48,15 @@
   </div>
 
   <section id="panel" hidden>
-    <div class="admin-cards" id="metricCards"></div>
+    <nav class="admin-tabs" id="adminTabs" aria-label="Secciones del panel">
+      <button type="button" class="tab" data-sec="pedidos">Pedidos</button>
+      <button type="button" class="tab" data-sec="carta">Carta</button>
+      <button type="button" class="tab" data-sec="inbox">Opiniones</button>
+    </nav>
 
-    <div class="admin-bar">
+    <div class="admin-cards" id="metricCards" data-sec="pedidos"></div>
+
+    <div class="admin-bar" data-sec="pedidos">
       <h2>Pedidos</h2>
       <div class="admin-filters" role="group" aria-label="Filtrar por estado">
         <button type="button" class="tab" data-filter="">Todos</button>
@@ -64,10 +70,10 @@
       <span class="admin-live" id="liveState" data-state="off" role="status" aria-live="polite">Auto-actualización: apagada</span>
       <button type="button" class="btn-ghost-sm" id="refresh">Actualizar</button>
     </div>
-    <p class="admin-err" id="panelErr" role="alert" hidden></p>
-    <div id="orders" aria-live="polite"></div>
+    <p class="admin-err" id="panelErr" role="alert" hidden data-sec="pedidos"></p>
+    <div id="orders" aria-live="polite" data-sec="pedidos"></div>
 
-    <section id="daily" aria-labelledby="daily-t">
+    <section id="daily" aria-labelledby="daily-t" data-sec="pedidos">
       <div class="admin-bar">
         <h2 id="daily-t">Últimos 14 días</h2>
         <button type="button" class="btn-ghost-sm" id="dailyRefresh">Actualizar</button>
@@ -81,7 +87,7 @@
       </div>
     </section>
 
-    <section id="menuAdmin" aria-labelledby="menuAdmin-t">
+    <section id="menuAdmin" aria-labelledby="menuAdmin-t" data-sec="carta">
       <div class="admin-bar">
         <h2 id="menuAdmin-t">Carta y disponibilidad</h2>
         <button type="button" class="btn-ghost-sm" id="menuRefresh">Actualizar</button>
@@ -101,9 +107,21 @@
 
       <p class="admin-daily-meta">Marca un plato como agotado cuando se acabe: la carta lo muestra como «Agotado» y no se puede pedir. «Publicar carta» sube a la base de datos la carta del sitio (categorías, platos, precios y opciones) de una sola vez.</p>
       <div id="menuList" class="menu-admin" aria-live="polite"></div>
+
+      <div class="ed-head">
+        <h3>Editar la carta</h3>
+        <div class="ed-tools">
+          <button type="button" class="btn-ghost-sm" id="edReload">Recargar</button>
+          <button type="button" class="btn-ghost-sm" id="edAddCat">+ Categoría</button>
+          <button type="button" class="add cfg-add" id="edSaveCarta">Guardar carta</button>
+        </div>
+      </div>
+      <p class="admin-daily-meta" id="edState" role="status" aria-live="polite">Cambia nombres, precios, fotos, variantes, extras e ingredientes. Lo que guardes aquí se publica al instante en la web.</p>
+      <p class="admin-err" id="edErr" role="alert" hidden></p>
+      <div id="editor" class="ed-list" aria-live="polite"></div>
     </section>
 
-    <section id="inbox" aria-labelledby="inbox-t">
+    <section id="inbox" aria-labelledby="inbox-t" data-sec="inbox">
       <div class="admin-bar">
         <h2 id="inbox-t">Buzón de opiniones</h2>
         <button type="button" class="btn-ghost-sm" id="inboxRefresh">Actualizar</button>
@@ -113,6 +131,99 @@
     </section>
   </section>
 </main>
+
+<dialog class="ed-dialog" id="edDialog" aria-labelledby="edTitle">
+  <form id="edForm" novalidate>
+    <h2 id="edTitle">Editar plato</h2>
+    <div class="ed-grid">
+      <div class="ed-field">
+        <label for="edCat">Categoría</label>
+        <select id="edCat"></select>
+      </div>
+      <div class="ed-field">
+        <label for="edId">Identificador</label>
+        <input id="edId" type="text" maxlength="40" autocomplete="off" spellcheck="false" aria-describedby="edIdHint">
+        <small class="ed-hint" id="edIdHint">Minúsculas, números y guiones. No lo cambies si el plato ya está en pedidos.</small>
+      </div>
+      <div class="ed-field ed-wide">
+        <label for="edName">Nombre</label>
+        <input id="edName" type="text" maxlength="80" required>
+      </div>
+      <div class="ed-field ed-wide">
+        <label for="edDesc">Descripción e ingredientes</label>
+        <textarea id="edDesc" rows="3" maxlength="300"></textarea>
+      </div>
+      <div class="ed-field">
+        <label for="edPrice">Precio (CLP)</label>
+        <input id="edPrice" type="number" min="0" step="1" inputmode="numeric" required>
+      </div>
+      <div class="ed-field">
+        <label for="edPhotoFile">Foto</label>
+        <div class="ed-photo-row">
+          <img class="ed-photo" id="edPhotoImg" alt="" width="96" height="96" hidden>
+          <div>
+            <input id="edPhotoFile" type="file" accept="image/webp,image/png,image/jpeg">
+            <button type="button" class="btn-ghost-sm" id="edPhotoClear" hidden>Quitar foto</button>
+            <small class="ed-hint" id="edPhotoState">Se recorta y comprime sola (WebP, hasta 1280 px).</small>
+          </div>
+        </div>
+        <input id="edPhoto" type="hidden">
+      </div>
+      <div class="ed-checks ed-wide">
+        <label class="ed-check"><input type="checkbox" id="edFeatured"> <span>Destacado (aparece en ★ Destacados)</span></label>
+        <label class="ed-check"><input type="checkbox" id="edAvailable"> <span>Disponible para pedir</span></label>
+      </div>
+      <div class="ed-wide ed-build">
+        <label class="ed-check"><input type="checkbox" id="edBuildOn"> <span>Armado «a tu gusto»: el cliente elige ingredientes de los extras</span></label>
+        <div class="ed-build-row" id="edBuildRow" hidden>
+          <label for="edBuildMin">Mínimo</label>
+          <input id="edBuildMin" type="number" min="1" max="20" step="1" value="2">
+          <label for="edBuildMax">Máximo</label>
+          <input id="edBuildMax" type="number" min="1" max="20" step="1" value="4">
+        </div>
+      </div>
+      <fieldset class="ed-opts ed-wide">
+        <legend>Variantes <small>opción obligatoria; el precio se suma al base</small></legend>
+        <div id="edVariants"></div>
+        <button type="button" class="btn-ghost-sm" id="edAddVariant">+ Variante</button>
+      </fieldset>
+      <fieldset class="ed-opts ed-wide">
+        <legend>Extras e ingredientes <small>opción opcional; el precio se suma al base</small></legend>
+        <div id="edExtras"></div>
+        <button type="button" class="btn-ghost-sm" id="edAddExtra">+ Extra</button>
+      </fieldset>
+    </div>
+    <p class="admin-err" id="edFormErr" role="alert" hidden></p>
+    <div class="ed-dialog-foot">
+      <button type="button" class="btn-ghost-sm ed-danger" id="edDelete">Quitar plato</button>
+      <span class="ed-spacer"></span>
+      <button type="button" class="btn-ghost-sm" id="edCancel">Cancelar</button>
+      <button type="submit" class="add cfg-add" id="edSaveItem">Guardar plato</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="ed-dialog ed-dialog-sm" id="edCatDialog" aria-labelledby="edCatTitle">
+  <form id="edCatForm" novalidate>
+    <h2 id="edCatTitle">Categoría</h2>
+    <div class="ed-field">
+      <label for="edCatName">Nombre</label>
+      <input id="edCatName" type="text" maxlength="50" required>
+    </div>
+    <div class="ed-field">
+      <label for="edCatKey">Clave</label>
+      <input id="edCatKey" type="text" maxlength="24" autocomplete="off" spellcheck="false" aria-describedby="edCatKeyHint">
+      <small class="ed-hint" id="edCatKeyHint">Identificador corto (minúsculas y guiones). Se usa en la URL y no cambia.</small>
+    </div>
+    <p class="admin-err" id="edCatErr" role="alert" hidden></p>
+    <div class="ed-dialog-foot">
+      <button type="button" class="btn-ghost-sm ed-danger" id="edCatDelete" hidden>Eliminar categoría</button>
+      <span class="ed-spacer"></span>
+      <button type="button" class="btn-ghost-sm" id="edCatCancel">Cancelar</button>
+      <button type="submit" class="add cfg-add" id="edCatSave">Guardar</button>
+    </div>
+  </form>
+</dialog>
 
 <footer>
   <div class="wrap">

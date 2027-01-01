@@ -17,6 +17,7 @@ export const mem = {
   feedback: [],
   rate: new Map(),
   counters: new Map(),
+  photos: new Map(), // fotos subidas en desarrollo: name -> { bytes, mime }
 };
 
 export function seedMenu() {
@@ -333,5 +334,16 @@ export function memRpc(fn, body = {}) {
 /** Reinicia el estado (tests) */
 export function memReset() {
   mem.categories = []; mem.items = []; mem.options = []; mem.orders = []; mem.feedback = [];
-  mem.rate.clear(); mem.counters.clear();
+  mem.rate.clear(); mem.counters.clear(); mem.photos.clear();
+}
+
+/** Guarda una foto subida en modo memoria (la sirve GET /api/photo). */
+export function memPutPhoto(name, bytes, mime) {
+  mem.photos.set(name, { bytes, mime });
+  return `/api/photo?name=${name}`;
+}
+
+/** Lee una foto subida en modo memoria: { bytes, mime } o null. */
+export function memGetPhoto(name) {
+  return mem.photos.get(name) || null;
 }

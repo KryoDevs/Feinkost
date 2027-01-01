@@ -126,6 +126,35 @@ if (adminToken) {
     const on = await call("POST", "/api/admin/menu", { id: probe.id, available: true }, { "X-Admin-Token": adminToken });
     ok(on.status === 200 && on.data?.available === true, `volver a disponible → ${on.status}`);
   }
+  // Editor de la carta: leer el catálogo editable y guardarlo sin cambios
+  const edit = await call("GET", "/api/admin/menu?edit=1", null, { "X-Admin-Token": adminToken });
+  const catEdit = edit.data?.catalog;
+  ok(edit.status === 200 && Array.isArray(catEdit) && catEdit.length >= 5, `carta editable → ${edit.status} (${catEdit?.length || 0} categorías)`);
+  if (Array.isArray(catEdit)) {
+    const firstItem = catEdit.flatMap(c => c.items || [])[0];
+    ok(!!firstItem && "price" in firstItem && "variants" in firstItem && "extras" in firstItem && "build" in firstItem,
+      "cada plato editable trae precio, variantes, extras y armado");
+    // Guardar el mismo catálogo: no debe cambiar nada (idempotente)
+    const same = await call("POST", "/api/admin/menu", { action: "save", catalog: catEdit }, { "X-Admin-Token": adminToken });
+    ok(same.status === 200 && same.data?.ok && same.data.changed === false,
+      `guardar la carta sin cambios → ${same.status} (changed=${same.data?.changed})`);
+    // Un catálogo inválido se rechaza sin tocar la BD
+    const badSave = await call("POST", "/api/admin/menu",
+      { action: "save", catalog: [{ key: "tal", name: "X", items: [{ id: "x", name: "X", price: -1 }] }] },
+      { "X-Admin-Token": adminToken });
+    ok(badSave.status === 422, `carta inválida → ${badSave.status} (${badSave.data?.error})`);
+  }
+  if (!readonly) {
+    // Foto: 1x1 PNG válido debe subirse al bucket `menu` y devolver su URL
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const photo = await call("POST", "/api/photo", { dataUrl: png }, { "X-Admin-Token": adminToken });
+    ok(photo.status === 200 && photo.data?.ok && /^menu-[0-9a-f]{16}\.png$/.test(photo.data?.name || ""),
+      `subir foto → ${photo.status} (${photo.data?.name || photo.data?.error})`);
+    ok(typeof photo.data?.img === "string" && /^\/api\/photo\?name=menu-|\/storage\/v1\/object\/public\/menu\//.test(photo.data?.img || ""),
+      `URL de la foto: ${photo.data?.img}`);
+    const junk = await call("POST", "/api/photo", { dataUrl: "data:image/png;base64,aGVsbG8gbXVuZG8=" }, { "X-Admin-Token": adminToken });
+    ok(junk.status === 422 && junk.data?.error === "invalid_photo", `foto que no es imagen → ${junk.status} (${junk.data?.error})`);
+  }
   const badSt = await call("POST", "/api/admin/status", { id, status: "inventado" }, { "X-Admin-Token": adminToken });
   ok(badSt.status === 422, `estado inválido → 422`);
   const inbox = await call("GET", "/api/admin/feedback?limit=5", null, { "X-Admin-Token": adminToken });
