@@ -240,6 +240,8 @@ footer strong{color:var(--ink);font-weight:700}
 .foot-links{display:flex;gap:18px;flex-wrap:wrap}
 .foot-links a{color:var(--ink);text-decoration:none;font-weight:600;min-height:44px;display:inline-flex;align-items:center;border-bottom:2px solid transparent}
 .foot-links a:hover{border-bottom-color:var(--red-edge);color:var(--red-2)}
+.foot-admin{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-family:var(--f-mono);font-size:.64rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;border-bottom:2px solid transparent}
+.foot-admin:hover{border-bottom-color:var(--red-edge);color:var(--red-2)}
 
 /* ===== Estado abierto/cerrado ===== */
 .status{display:inline-flex;align-items:center;gap:7px;margin-top:4px;font-style:normal;font-family:var(--f-mono);font-size:.62rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}

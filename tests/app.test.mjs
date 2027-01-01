@@ -1797,3 +1797,47 @@ test("app.js: photoUrl resuelve fotos locales, de Supabase Storage y data URLs",
   assert.match(src, /const photo = photoUrl\(m\.img\);/);
   assert.match(src, /\$\{photoUrl\(m\.img\) \? `<img class="cfg-img" src="\$\{esc\(photoUrl\(m\.img\)\)\}"/);
 });
+
+/* ===== Acceso visible al panel del local ===== */
+
+test("acceso al panel: enlace discreto en el pie de las páginas públicas", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const file of ["index.html", "terminos.html", "privacidad.html"]) {
+    const doc = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.match(doc, /<a class="foot-admin" href="admin\.html" rel="nofollow">Acceso del equipo<\/a>/,
+      `${file}: falta el enlace al panel del local`);
+  }
+  // Sigue sin aparecer en el menú principal ni en el sitemap
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const nav = html.slice(html.indexOf('<div class="nav-links" id="navLinks">'));
+  const navLinks = nav.slice(0, nav.indexOf("</div>"));
+  assert.doesNotMatch(navLinks, /admin\.html/, "el panel no va en la navegación principal");
+  const sm = await readFile(new URL("../sitemap.xml", import.meta.url), "utf8");
+  assert.doesNotMatch(sm, /admin/, "el panel no se indexa en el sitemap");
+});
+
+test("acceso al panel: CSS del enlace del pie, con área táctil de 44 px", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.foot-admin\{[^}]*min-height:44px/);
+  assert.match(css, /\.foot-admin\{[^}]*text-decoration:none/);
+  assert.match(css, /\.foot-admin:hover\{/);
+  // No se filtra a los enlaces legales ni al revés
+  assert.doesNotMatch(css, /\.foot-links \.foot-admin\{/, "estilos independientes");
+});
+
+test("acceso al panel: /admin redirige a /admin.html en Vercel y en local", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const v = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  const r = (v.redirects || []).find(x => x.source === "/admin");
+  assert.ok(r, "vercel.json: falta la redirección /admin → /admin.html");
+  assert.equal(r.destination, "/admin.html");
+  assert.ok([307, 308].includes(r.statusCode || r.status), "redirección permanente");
+  // No tapa /admin.html ni las funciones /api/admin/*
+  assert.equal((v.redirects || []).some(x => x.source === "/admin.html"), false);
+  assert.equal((v.redirects || []).some(x => /^\/api\/admin/.test(x.source)), false);
+  // Sigue sin cleanUrls (los enlaces usan .html)
+  assert.equal("cleanUrls" in v, false);
+  const serve = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");
+  assert.match(serve, /if \(path === "\/admin"\) \{\s*\n\s*res\.writeHead\(308, \{ Location: "\/admin\.html" \}\)/);
+});

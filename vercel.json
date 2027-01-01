@@ -206,6 +206,11 @@
   ],
   "redirects": [
     {
+      "source": "/admin",
+      "destination": "/admin.html",
+      "statusCode": 308
+    },
+    {
       "source": "/server/:path*",
       "destination": "/404",
       "statusCode": 404

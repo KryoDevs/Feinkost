@@ -172,6 +172,11 @@ createServer(async (req, res) => {
     return;
   }
   if (path === "/") path = "/index.html";
+  // Atajo /admin → /admin.html (en producción lo hace vercel.json)
+  if (path === "/admin") {
+    res.writeHead(308, { Location: "/admin.html" }).end();
+    return;
+  }
   if (path.includes("\0")) {
     res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }).end("400 — Ruta inválida");
     return;
