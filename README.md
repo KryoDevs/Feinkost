@@ -434,6 +434,12 @@ para probar el flujo completo sin red.
 
 ### Panel del local
 
+**Cómo entrar:** en el pie de cualquier página pública está el enlace discreto
+**«Acceso del equipo»** (→ `admin.html`), o directo a `/admin` (redirección 308
+a `/admin.html` en Vercel y en `npm run serve`) o `/admin.html`. El panel no se
+enlaza desde el menú principal ni entra al sitemap, y sigue con `noindex` +
+`Disallow: /admin.html` en `robots.txt`.
+
 `/admin.html` entra con email/contraseña de Supabase Auth (clave pública
 `sb_publishable_…` embebida en `admin.js`; no es secreta). Solo los usuarios
 presentes en `admin_users` pasan el filtro del backend: crear el usuario en
