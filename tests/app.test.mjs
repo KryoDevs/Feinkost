@@ -335,12 +335,12 @@ test("index.html: cabecera con menú móvil accesible y enlaces a Maps y Waze", 
 test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  // Paleta «sello»: papel de arroz, tinta, rojo torii y dorado
-  assert.match(css, /--ink:#1d1712/);
-  assert.match(css, /--paper:#fdf3e3/);
-  assert.match(css, /--red:#c10d10/);
-  assert.match(css, /--gold:#f6b11c/);
-  assert.match(css, /--muted:#6a5a4a/);
+  // Paleta por defecto Sakura: papel rosado, tinta ciruela, acento y oro
+  assert.match(css, /--ink:#2b1a22/);
+  assert.match(css, /--paper:#fbf1ef/);
+  assert.match(css, /--red:#a41e45/);
+  assert.match(css, /--gold:#dfa541/);
+  assert.match(css, /--muted:#6a5560/);
   // Hamburguesa visible en móvil y panel desplegable
   assert.match(css, /@media \(max-width:720px\)\{[\s\S]*\.nav-toggle\{display:inline-flex\}/);
   assert.match(css, /\.nav\.open \.nav-links\{display:flex\}/);
@@ -351,7 +351,7 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
   // Movimiento reducido (también detiene el sello giratorio)
   assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*animation:none!important/);
 
-  // Contraste WCAG de los tokens sobre el papel (#fdf3e3) y el dorado
+  // Contraste WCAG de los tokens sobre el papel (#fbf1ef) y el dorado
   const lum = hex => {
     const c = hex.replace("#","");
     const [r,g,b] = [0,2,4].map(i => parseInt(c.slice(i,i+2),16)/255)
@@ -359,17 +359,17 @@ test("styles.css: contraste AA de tokens de texto y targets táctiles de 44px", 
     return 0.2126*r + 0.7152*g + 0.0722*b;
   };
   const ratio = (a,b) => { const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p); return (x+0.05)/(y+0.05); };
-  for (const [name, hex] of [["ink","#1d1712"],["ink-2","#3b2f26"],["muted","#6a5a4a"],["red-2","#8f0b10"],["red","#c10d10"],["green","#1f6b33"]]) {
-    assert.ok(ratio(hex, "#fdf3e3") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre papel (tiene ${ratio(hex,"#fdf3e3").toFixed(2)})`);
+  for (const [name, hex] of [["ink","#2b1a22"],["ink-2","#48313c"],["muted","#6a5560"],["red-2","#7f1736"],["red","#a41e45"],["green","#2b6a49"]]) {
+    assert.ok(ratio(hex, "#fbf1ef") >= 4.5, `${name} debe tener ≥ 4.5:1 sobre papel (tiene ${ratio(hex,"#fbf1ef").toFixed(2)})`);
   }
-  // Texto claro sobre tinta y sobre rojo; tinta sobre dorado; dorado sobre tinta
-  assert.ok(ratio("#fdf3e3", "#1d1712") >= 4.5, "papel sobre tinta ≥ 4.5:1");
-  assert.ok(ratio("#fdf3e3", "#c10d10") >= 4.5, "papel sobre rojo ≥ 4.5:1");
-  assert.ok(ratio("#fffcf6", "#c10d10") >= 4.5, "tarjeta sobre rojo ≥ 4.5:1");
-  assert.ok(ratio("#1d1712", "#f6b11c") >= 4.5, "tinta sobre dorado ≥ 4.5:1");
-  assert.ok(ratio("#f6b11c", "#1d1712") >= 4.5, "dorado sobre tinta ≥ 4.5:1");
-  assert.ok(ratio("#8f0b10", "#f6b11c") >= 4.5, "rojo oscuro legible sobre dorado");
-  assert.ok(ratio("#fdf3e3", "#1f6b33") >= 4.5, "papel sobre verde ≥ 4.5:1");
+  // Texto claro sobre tinta y sobre acento; tinta sobre dorado; dorado sobre tinta
+  assert.ok(ratio("#fbf1ef", "#2b1a22") >= 4.5, "papel sobre tinta ≥ 4.5:1");
+  assert.ok(ratio("#fbf1ef", "#a41e45") >= 4.5, "papel sobre acento ≥ 4.5:1");
+  assert.ok(ratio("#fefaf8", "#a41e45") >= 4.5, "tarjeta sobre acento ≥ 4.5:1");
+  assert.ok(ratio("#2b1a22", "#dfa541") >= 4.5, "tinta sobre dorado ≥ 4.5:1");
+  assert.ok(ratio("#dfa541", "#2b1a22") >= 4.5, "dorado sobre tinta ≥ 4.5:1");
+  assert.ok(ratio("#7f1736", "#dfa541") >= 4.5, "acento oscuro legible sobre dorado");
+  assert.ok(ratio("#fbf1ef", "#2b6a49") >= 4.5, "papel sobre verde ≥ 4.5:1");
   // Familias
   assert.match(css, /--f-display:"Calistoga"/);
   assert.match(css, /--f-body:"Hanken Grotesk"/);
@@ -401,8 +401,8 @@ test("manifest.webmanifest es instalable y sus iconos existen", async () => {
   assert.equal(mf.start_url, "/");
   assert.equal(mf.scope, "/");
   assert.equal(mf.display, "standalone");
-  assert.equal(mf.theme_color, "#1d1712");
-  assert.equal(mf.background_color, "#fdf3e3");
+  assert.equal(mf.theme_color, "#2b1a22", "manifest: theme-color de la paleta por defecto (Sakura)");
+  assert.equal(mf.background_color, "#fbf1ef", "manifest: fondo de la paleta por defecto (Sakura)");
   const sizes = mf.icons.map(i => i.sizes);
   assert.ok(sizes.includes("192x192") && sizes.includes("512x512"));
   for (const ic of mf.icons) {
@@ -428,7 +428,7 @@ test("robots.txt y sitemap.xml apuntan al dominio de producción", async () => {
 test("sw.js precachea todo el menú y no intercepta otros orígenes", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v14"/);
+  assert.match(sw, /const VERSION = "v15"/);
   assert.ok(sw.includes('"/terminos.html"') && sw.includes('"/privacidad.html"'), "sw precachea las páginas legales");
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);
@@ -479,7 +479,7 @@ test("páginas legales: existen, están enlazadas desde index y son coherentes",
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /href="terminos\.html"/);
   assert.match(html, /href="privacidad\.html"/);
-  assert.match(html, /<html lang="es-CL">/);
+  assert.match(html, /<html lang="es-CL"[^>]*>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/feinkost\.vercel\.app\/">/);
   assert.equal(privacyUrl(), `${SITE.siteUrl}/privacidad.html`);
   assert.equal(termsUrl(), `${SITE.siteUrl}/terminos.html`);
@@ -976,21 +976,23 @@ test("modo noche: tokens oscuros (tinta de fondo, papel de arroz de texto) y con
   // Dos formas de activarlo: atributo explícito y preferencia del sistema (sin elección guardada)
   assert.match(css, /:root\[data-theme="dark"\]\{/);
   assert.match(css, /@media \(prefers-color-scheme:dark\)\{\s*:root:not\(\[data-theme="light"\]\)\{/);
-  const claro = tokensDe(css, ":root{\n  --ink:#1d1712");
+  const claro = tokensDe(css, ":root{");
   const noche = tokensDe(css, ':root[data-theme="dark"]{');
-  // En claro los tokens semánticos apuntan a la paleta «sello» de siempre
-  assert.equal(claro["--block"], "#1d1712");
-  assert.equal(claro["--on-block"], "#fdf3e3");
-  assert.equal(claro["--on-accent"], "#fdf3e3");
-  assert.equal(claro["--on-gold"], "#1d1712");
-  assert.equal(claro["--field"], "#ffffff");
-  assert.equal(claro["--stroke"], "#1d1712");
-  // En noche el fondo es tinta y el texto, papel de arroz
-  assert.equal(noche["--paper"], "#16110d");
-  assert.equal(noche["--paper-2"], "#211913");
-  assert.equal(noche["--ink"], "#f4e7d3");
-  assert.equal(noche["--block"], "#0d0906");
-  assert.equal(noche["--field"], "#1a130e");
+  // En claro los tokens semánticos son los de la paleta por defecto (Sakura)
+  assert.equal(claro["--ink"], "#2b1a22");
+  assert.equal(claro["--paper"], "#fbf1ef");
+  assert.equal(claro["--block"], "#2b1a22");
+  assert.equal(claro["--on-block"], "#fbf1ef");
+  assert.equal(claro["--on-accent"], "#fef6f4");
+  assert.equal(claro["--on-gold"], "#2b1a22");
+  assert.equal(claro["--field"], "#fefcfb");
+  assert.equal(claro["--stroke"], "#2b1a22");
+  // En noche el fondo es ciruela profundo y el texto, rosa claro
+  assert.equal(noche["--paper"], "#191015");
+  assert.equal(noche["--paper-2"], "#241a20");
+  assert.equal(noche["--ink"], "#f6e8ee");
+  assert.equal(noche["--block"], "#110a0d");
+  assert.equal(noche["--field"], "#22171c");
   // El bloque oscuro declara color-scheme:dark (controles nativos acordes)
   assert.match(css, /:root\[data-theme="dark"\]\{[^}]*color-scheme:dark;/);
   assert.match(css, /:root\{[\s\S]*?color-scheme:light;[\s\S]*?\}/, "el tema claro declara color-scheme:light");
@@ -1000,12 +1002,12 @@ test("modo noche: tokens oscuros (tinta de fondo, papel de arroz de texto) y con
   assert.match(css, /\.tab\[aria-selected="true"\]\{background:var\(--block\);color:var\(--on-block\)\}/);
   assert.match(css, /\.feature\{[^}]*background:var\(--red\);color:var\(--on-accent\)/);
   assert.match(css, /\.btn-gold\{[^}]*background:var\(--gold\);color:var\(--on-gold\)/);
-  // Prohibiciones de la identidad: en ambos temas, rojo → papel; dorado → tinta; nunca al revés
-  assert.equal(noche["--on-accent"], "#fdf3e3");
-  assert.equal(noche["--on-gold"], "#1d1712");
-  // El rojo de texto/iconos sube a coral en modo noche para leerse sobre tinta
-  assert.equal(claro["--red-edge"], "#c10d10");
-  assert.equal(noche["--red-edge"], "#f05a4a");
+  // Prohibiciones de la identidad: en ambos temas, acento → papel; dorado → tinta; nunca al revés
+  assert.equal(noche["--on-accent"], "#fdf1f4");
+  assert.equal(noche["--on-gold"], "#2b1a22");
+  // El acento de texto/iconos sube a rosa en modo noche para leerse sobre el ciruela
+  assert.equal(claro["--red-edge"], "#a41e45");
+  assert.equal(noche["--red-edge"], "#f28daf");
   // Contraste WCAG AA de los pares que se ven en modo noche
   const pares = [
     ["ink", "paper", 7], ["ink-2", "paper", 7], ["ink", "paper-2", 7], ["muted", "paper", 4.5], ["muted", "paper-2", 4.5],
@@ -1027,7 +1029,7 @@ test("modo noche: tokens oscuros (tinta de fondo, papel de arroz de texto) y con
   // En modo noche no se cuela ningún rgba(29,23,18,…) del tema claro en las reglas base
   // Fuera del :root claro (donde se definen los tokens), las reglas no usan colores fijos:
   // todo pasa por tokens para que el modo noche funcione sin duplicar el CSS.
-  const reglas = css.slice(css.indexOf("}", css.indexOf(":root{")), css.indexOf("/* ===== Modo noche"));
+  const reglas = css.slice(css.indexOf("}", css.indexOf(":root{")), css.indexOf("/* ===== Paletas alternas"));
   assert.equal(reglas.includes("rgba(29,23,18"), false, "las reglas base usan tokens, no rgba fijos");
   assert.equal(reglas.includes("rgba(253,243,227"), false, "las reglas base usan tokens, no papel fijo");
   assert.equal(reglas.includes("background:#fff"), false);
@@ -1045,7 +1047,7 @@ test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la 
   assert.doesNotMatch(init, /innerHTML|eval\(|document\.write/);
   const theme = await readFile(new URL("../theme.js", import.meta.url), "utf8");
   assert.match(theme, /export const THEME_KEY = "feinkost\.theme"/);
-  assert.match(theme, /export const THEME_META = \{ light: "#1d1712", dark: "#16110d" \}/);
+  assert.match(theme, /export const THEME_META = \{ light: "#2b1a22", dark: "#191015" \}/);
   assert.match(theme, /export function setupTheme\(\)/);
   assert.match(theme, /includes\('meta\[name="theme-color"\]'\)|meta\[name="theme-color"\]/);
   // Funciones puras: sistema → claro por defecto, elección guardada manda, botón alterna
@@ -1065,14 +1067,14 @@ test("tema: theme-init.js aplica la preferencia antes del pintado y theme.js la 
     assert.match(doc, /<button class="theme-toggle" type="button" data-theme-toggle aria-label="Cambiar a tema oscuro"/, `${f}: botón de tema`);
     // El theme-color estático por esquema debe coincidir con THEME_META
     // (theme.js lo sobrescribe por JS; si el HTML dice otra cosa hay salto de color)
-    assert.match(doc, /<meta name="theme-color" content="#1d1712">\s*<meta name="theme-color" content="#1d1712" media="\(prefers-color-scheme: light\)">\s*<meta name="theme-color" content="#16110d" media="\(prefers-color-scheme: dark\)">/, `${f}: theme-color por esquema`);
+    assert.match(doc, /<meta name="theme-color" content="#2b1a22">\s*<meta name="theme-color" content="#2b1a22" media="\(prefers-color-scheme: light\)">\s*<meta name="theme-color" content="#191015" media="\(prefers-color-scheme: dark\)">/, `${f}: theme-color por esquema (Sakura)`);
     assert.doesNotMatch(doc, /style="|<style>/, `${f}: sin estilos inline`);
   }
   const adminJs = await readFile(new URL("../admin.js", import.meta.url), "utf8");
   assert.match(adminJs, /import \{ setupTheme \} from "\.\/theme\.js"/);
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   assert.ok(sw.includes('"/theme-init.js"') && sw.includes('"/theme.js"'), "sw precachea el tema");
-  assert.match(sw, /const VERSION = "v14"/);
+  assert.match(sw, /const VERSION = "v15"/);
 });
 
 test("feedback: validación del cliente coherente con el servidor", async () => {
@@ -1763,9 +1765,11 @@ test("styles.css: pestañas del panel y editor (tokens, sin #fff, antes de impri
                      ".ed-opt-row{", ".ed-dialog-foot{", ".ed-danger{"]) {
     assert.ok(css.includes(sel), `falta ${sel}`);
   }
-  // Tokens semánticos (nada de colores fijos nuevos) y el bloque va antes de la impresión
-  const edCss = css.slice(css.indexOf(".admin-tabs{"), css.indexOf("@media print{"));
+  // Tokens semánticos (nada de colores fijos nuevos) y el bloque va antes de la impresión.
+  // Se excluyen los bloques de paletas, que son solo definiciones de tokens.
+  const edCss = css.slice(css.indexOf(".admin-tabs{"), css.indexOf("/* ===== Paletas alternas"));
   assert.doesNotMatch(edCss, /#fff|#ffffff|#000\b/i);
+  assert.ok(css.indexOf(".ed-danger{") < css.indexOf("@media print{"), "el editor va antes de la impresión");
   assert.match(css, /\.ed-dialog::backdrop\{background:var\(--scrim\)\}/);
   // Diálogo y editor no se imprimen (solo la comanda)
   assert.match(css, /@media print\{[\s\S]*\.admin-tabs,\.menu-sync,\.ed-head,#edState,#edErr,#editor,\.ed-dialog\{display:none !important\}/);
@@ -1774,7 +1778,7 @@ test("styles.css: pestañas del panel y editor (tokens, sin #fff, antes de impri
 test("editor: el módulo cliente expone la lógica pura (sin DOM) y se precachea", async () => {
   const { readFile } = await import("node:fs/promises");
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const VERSION = "v14"/);
+  assert.match(sw, /const VERSION = "v15"/);
   assert.ok(sw.includes('"/menu-editor.js"'), "sw precachea el módulo del editor");
   // El módulo no toca el DOM al importarse (solo define funciones)
   const ed = await import("../menu-editor.js");
@@ -1856,9 +1860,10 @@ const RATIOH = (a, b) => { const [x, y] = [LUMH(a), LUMH(b)].sort((p, q) => q - 
 test("paletas alternas: 5 bloques CSS con día, noche (atributo) y noche (sistema)", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  const { PALETTES } = await import("../theme.js");
-  const ids = PALETTES.filter(p => p.id !== "sello").map(p => p.id);
-  assert.deepEqual(ids, ["indigo", "matcha", "sakura", "cobre", "oceano"]);
+  const { PALETTES, DEFAULT_PALETTE } = await import("../theme.js");
+  assert.equal(DEFAULT_PALETTE, "sakura", "la paleta por defecto es Sakura");
+  const ids = PALETTES.filter(p => p.id !== DEFAULT_PALETTE).map(p => p.id);
+  assert.deepEqual(ids, ["sello", "indigo", "matcha", "cobre", "oceano"]);
   for (const id of ids) {
     assert.match(css, new RegExp(`:root\\[data-palette="${id}"\\]\\{[^}]*--paper:#[0-9a-f]{6}`), `${id}: bloque de día`);
     assert.match(css, new RegExp(`:root\\[data-palette="${id}"\\]\\[data-theme="dark"\\]\\{[^}]*color-scheme:dark;`), `${id}: bloque de noche`);
@@ -1870,16 +1875,17 @@ test("paletas alternas: 5 bloques CSS con día, noche (atributo) y noche (sistem
       assert.ok(m[2].startsWith("--") || m[2] === "color-scheme", `${id}: solo tokens (encontrado ${m[2]})`);
     }
   }
-  // La paleta «sello» sigue siendo el valor por defecto de :root (sin atributo)
-  assert.match(css, /:root\{\s*\n\s*--ink:#1d1712;/);
-  assert.equal(css.includes(':root[data-palette="sello"]'), false, "«sello» no necesita bloque propio");
+  // Sakura es el valor por defecto de :root (sin atributo); «sello» recupera la identidad original
+  assert.match(css, /:root\{[\s\S]{0,400}?--ink:#2b1a22; --ink-2:#48313c; --paper:#fbf1ef;/);
+  assert.match(css, /:root\[data-palette="sello"\]\{[^}]*--paper:#fdf3e3/);
+  assert.equal(css.includes(':root[data-palette="sakura"]'), false, "Sakura no necesita bloque propio: es :root");
 });
 
 test("paletas alternas: contraste WCAG AA en día y en noche", async () => {
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
-  const { PALETTES } = await import("../theme.js");
-  const ids = PALETTES.filter(p => p.id !== "sello").map(p => p.id);
+  const { PALETTES, DEFAULT_PALETTE } = await import("../theme.js");
+  const ids = PALETTES.filter(p => p.id !== DEFAULT_PALETTE).map(p => p.id);
   // Lee el bloque de tokens de una paleta concreta (día o noche)
   const tokensPal = (id, noche) => {
     const ini = noche
@@ -1934,6 +1940,7 @@ test("paletas alternas: theme.js las expone y theme-init.js las aplica antes del
   const { normalizePalette, PALETTES, PALETTE_META } = await import("../app.js");
   assert.equal(normalizePalette("indigo"), "indigo");
   assert.equal(normalizePalette("sello"), "sello");
+  assert.equal(normalizePalette("sakura"), "sakura");
   assert.equal(normalizePalette("morado"), null);
   for (const p of PALETTES) assert.ok(HEX.test(PALETTE_META[p.id].light) && HEX.test(PALETTE_META[p.id].dark), `theme-color de ${p.id}`);
   // theme-init.js aplica la paleta guardada (externo, sin inline)

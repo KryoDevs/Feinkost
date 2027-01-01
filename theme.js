@@ -1,38 +1,42 @@
-/* Tema claro / noche y paleta de color del sitio «sello».
+/* Tema claro / noche y paleta de color del sitio.
  *
- * - Sin preferencia guardada manda el sistema (prefers-color-scheme, solo CSS).
+ * - La paleta por defecto es Sakura (rosa sakura y ciruela): son los tokens de
+ *   :root en styles.css y no necesita atributo. Sin preferencia guardada manda
+ *   el sistema (prefers-color-scheme, solo CSS).
  * - El botón [data-theme-toggle] escribe <html data-theme="dark|light"> y guarda
  *   la elección en localStorage ("feinkost.theme"). theme-init.js la aplica antes
  *   del primer pintado (sin parpadeo); este módulo mantiene el botón, la meta
  *   theme-color y el favicon coherentes con el tema activo.
- * - Paletas alternas: <html data-palette="indigo|matcha|sakura|cobre|oceano">
- *   (sin atributo = paleta «sello», la de siempre). Se eligen con el <select
+ * - Paletas alternas: <html data-palette="sello|indigo|matcha|cobre|oceano">
+ *   (sin atributo = Sakura, la de por defecto). Se eligen con el <select
  *   id="paletteSel"> del panel del local y se guardan en "feinkost.palette".
  * Lo usan app.js (portada) y admin.js (panel). Sin dependencias.
  */
 export const THEME_KEY = "feinkost.theme";
-export const THEME_META = { light: "#1d1712", dark: "#16110d" };
+export const THEME_META = { light: "#2b1a22", dark: "#191015" };
 export const PALETTE_KEY = "feinkost.palette";
+/** Paleta por defecto (los tokens de :root, sin atributo data-palette). */
+export const DEFAULT_PALETTE = "sakura";
 /** Paletas disponibles: id (el atributo data-palette) y nombre visible. */
 export const PALETTES = [
-  { id: "sello", name: "Sello (actual)" },
+  { id: "sakura", name: "Sakura (actual)" },
+  { id: "sello", name: "Sello" },
   { id: "indigo", name: "Índigo" },
   { id: "matcha", name: "Matcha" },
-  { id: "sakura", name: "Sakura" },
   { id: "cobre", name: "Carbón y cobre" },
   { id: "oceano", name: "Océano" },
 ];
 /** Color de la barra del navegador por paleta (claro / noche). */
 export const PALETTE_META = {
+  sakura: { light: "#2b1a22", dark: "#191015" },
   sello: { light: "#1d1712", dark: "#16110d" },
   indigo: { light: "#16202e", dark: "#0f1620" },
   matcha: { light: "#1a2417", dark: "#0e140c" },
-  sakura: { light: "#2b1a22", dark: "#191015" },
   cobre: { light: "#191614", dark: "#131110" },
   oceano: { light: "#10201f", dark: "#0c1516" },
 };
 export const normalizeTheme = v => (v === "light" || v === "dark" ? v : null);
-/** Paleta válida; "sello" (la de siempre) también es válida como elección. */
+/** Paleta válida; Sakura (la de por defecto) también es válida como elección. */
 export const normalizePalette = v => (PALETTES.some(p => p.id === v) ? v : null);
 /** Tema que se pinta: atributo guardado > preferencia del sistema > claro. */
 export const resolvedTheme = (attr, prefersDark) => normalizeTheme(attr) || (prefersDark ? "dark" : "light");
@@ -45,7 +49,7 @@ const prefersDark = () => typeof matchMedia === "function" && matchMedia("(prefe
 function syncThemeUI(){
   const root = document.documentElement;
   const theme = resolvedTheme(root.getAttribute("data-theme"), prefersDark());
-  const palette = normalizePalette(root.getAttribute("data-palette")) || "sello";
+  const palette = normalizePalette(root.getAttribute("data-palette")) || DEFAULT_PALETTE;
   const label = theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
   document.querySelectorAll("[data-theme-toggle]").forEach(btn => {
     btn.setAttribute("aria-label", label);
@@ -74,15 +78,15 @@ export function applyTheme(theme, { persist = true } = {}){
   return resolvedTheme(t, prefersDark());
 }
 
-/** Aplica una paleta ("sello" quita el atributo y deja la paleta base). */
+/** Aplica una paleta (Sakura, la de por defecto, quita el atributo y usa :root). */
 export function applyPalette(palette, { persist = true } = {}){
-  const p = normalizePalette(palette) || "sello";
+  const p = normalizePalette(palette) || DEFAULT_PALETTE;
   const root = document.documentElement;
-  if (p === "sello") root.removeAttribute("data-palette");
+  if (p === DEFAULT_PALETTE) root.removeAttribute("data-palette");
   else root.setAttribute("data-palette", p);
   if (persist){
     try {
-      if (p === "sello") localStorage.removeItem(PALETTE_KEY);
+      if (p === DEFAULT_PALETTE) localStorage.removeItem(PALETTE_KEY);
       else localStorage.setItem(PALETTE_KEY, p);
     } catch {}
   }
@@ -109,7 +113,7 @@ export function setupTheme(){
         sel.appendChild(o);
       });
     }
-    const active = normalizePalette(document.documentElement.getAttribute("data-palette")) || "sello";
+    const active = normalizePalette(document.documentElement.getAttribute("data-palette")) || DEFAULT_PALETTE;
     sel.value = active;
     sel.addEventListener("change", () => applyPalette(sel.value));
   }

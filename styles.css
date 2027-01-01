@@ -1,5 +1,7 @@
-/* Feinkost Foodtruck — identidad «sello»: papel de arroz #fdf3e3, tinta #1d1712,
- * rojo torii #c10d10, dorado #f6b11c. Tipografías locales (OFL) en /fonts. */
+/* Feinkost Foodtruck — paleta por defecto Sakura: papel rosado #fbf1ef, tinta ciruela
+ * #2b1a22, acento rojo ciruela #a41e45 y oro #dfa541. La identidad «sello» (papel de
+ * arroz #fdf3e3, tinta #1d1712, rojo torii #c10d10, dorado #f6b11c) sigue disponible
+ * con <html data-palette="sello">. Tipografías locales (OFL) en /fonts. */
 
 @font-face{font-family:"Calistoga";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/calistoga-latin-400-normal.woff2") format("woff2")}
 @font-face{font-family:"Hanken Grotesk";font-style:normal;font-weight:100 900;font-display:swap;src:url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2")}
@@ -9,21 +11,23 @@
 
 *{box-sizing:border-box}
 :root{
-  --ink:#1d1712; --ink-2:#3b2f26; --paper:#fdf3e3; --paper-2:#fffcf6;
-  --muted:#6a5a4a; --faint:#94836f; --red:#c10d10; --red-2:#8f0b10;
-  --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e;
-  --line:rgba(29,23,18,.14); --line-2:rgba(29,23,18,.28); --rule:rgba(29,23,18,.6);
+  /* Paleta por defecto: Sakura (桜) — rosa sakura y ciruela sobre papel rosado, con oro */
+  --ink:#2b1a22; --ink-2:#48313c; --paper:#fbf1ef; --paper-2:#fefaf8;
+  --muted:#6a5560; --faint:#97828d; --red:#a41e45; --red-2:#7f1736;
+  --gold:#dfa541; --gold-2:#ecb95c; --green:#2b6a49; --green-2:#82cfa8;
+  --line:rgba(43,26,34,.14); --line-2:rgba(43,26,34,.28); --rule:rgba(43,26,34,.6);
   /* Tokens semánticos (se redefinen en modo noche, ver el final del archivo) */
-  --stroke:#1d1712; --stroke-2:rgba(29,23,18,.28);
-  --block:#1d1712; --on-block:#fdf3e3;
-  --on-block-soft:rgba(253,243,227,.82); --on-block-muted:rgba(253,243,227,.66); --on-block-line:rgba(253,243,227,.32);
-  --on-accent:#fdf3e3; --on-gold:#1d1712;
-  --red-edge:#c10d10; --green-text:#1f6b33;
-  --field:#ffffff; --field-checked:#fdf3e3; --photo-bg:#e9dcc7;
-  --dot:rgba(29,23,18,.075);
-  --focus:#c10d10; --focus-ring:rgba(193,13,16,.18);
-  --shadow:rgba(29,23,18,.25); --shadow-soft:rgba(29,23,18,.2);
-  --scrim:rgba(29,23,18,.72); --scrim-2:rgba(29,23,18,.76);
+  --stroke:#2b1a22; --stroke-2:rgba(43,26,34,.28);
+  --block:#2b1a22; --on-block:#fbf1ef;
+  --on-block-soft:rgba(251,241,239,.82); --on-block-muted:rgba(251,241,239,.66); --on-block-line:rgba(251,241,239,.32);
+  --on-accent:#fef6f4; --on-gold:#2b1a22;
+  --red-edge:#a41e45; --green-text:#2b6a49;
+  --field:#fefcfb; --field-checked:#fbf1ef; --photo-bg:#f0dfdb;
+  --dot:rgba(43,26,34,.075);
+  --focus:#a41e45; --focus-ring:rgba(164,30,69,.18);
+  --shadow:rgba(43,26,34,.25); --shadow-soft:rgba(43,26,34,.2);
+  --scrim:rgba(43,26,34,.72); --scrim-2:rgba(43,26,34,.76);
+  --gold-glow:rgba(223,165,65,.5);
   --f-display:"Calistoga","Iowan Old Style",Georgia,serif;
   --f-body:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --f-mono:"Space Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -697,11 +701,13 @@ html:has(body.legal){scroll-padding-top:24px}
 
 
 /* ===== Paletas alternas =====
- * Cada paleta redefine los mismos tokens del tema «sello» (que sigue siendo el
- * valor por defecto de :root). Se activan con <html data-palette="…">; el
- * modo noche funciona igual que en el tema base: atributo data-theme o
- * prefers-color-scheme. Una paleta no toca la maqueta ni los componentes.
- * Todas las combinaciones de texto pasan WCAG AA (lo verifican los tests). */
+ * Por defecto manda Sakura (los tokens de :root). Cada paleta alterna redefine
+ * los mismos tokens y se activa con <html data-palette="…">: «sello» recupera la
+ * identidad original (papel de arroz, rojo torii, dorado) y el resto son
+ * variantes. El modo noche funciona igual que en la paleta base: atributo
+ * data-theme o prefers-color-scheme. Una paleta no toca la maqueta ni los
+ * componentes. Todas las combinaciones de texto pasan WCAG AA (lo verifican
+ * los tests). */
 
 /* Índigo (藍) — Añil japonés sobre papel de arroz, con oro ocre */
 :root[data-palette="indigo"]{
@@ -735,18 +741,18 @@ html:has(body.legal){scroll-padding-top:24px}
   }
 }
 
-/* Sakura (桜) — Rosa sakura y ciruela sobre papel rosado, con oro */
-:root[data-palette="sakura"]{
-  --ink:#2b1a22; --ink-2:#48313c; --paper:#fbf1ef; --paper-2:#fefaf8; --muted:#6a5560; --faint:#97828d; --red:#a41e45; --red-2:#7f1736; --gold:#dfa541; --gold-2:#ecb95c; --green:#2b6a49; --green-2:#82cfa8; --line:rgba(43,26,34,0.14); --line-2:rgba(43,26,34,0.28); --rule:rgba(43,26,34,0.6); --stroke:#2b1a22; --stroke-2:rgba(43,26,34,.28); --block:#2b1a22; --on-block:#fbf1ef; --on-block-soft:rgba(251,241,239,0.82); --on-block-muted:rgba(251,241,239,0.66); --on-block-line:rgba(251,241,239,0.32); --on-accent:#fef6f4; --on-gold:#2b1a22; --red-edge:#a41e45; --green-text:#2b6a49; --field:#fefcfb; --field-checked:#fbf1ef; --photo-bg:#f0dfdb; --dot:rgba(43,26,34,.075); --focus:#a41e45; --focus-ring:rgba(164,30,69,.18); --shadow:rgba(43,26,34,.25); --shadow-soft:rgba(43,26,34,.2); --scrim:rgba(43,26,34,.72); --scrim-2:rgba(43,26,34,.76); --gold-glow:rgba(223,165,65,.5);
+/* Sello (印) — Papel de arroz, tinta, rojo torii y dorado (la identidad original) */
+:root[data-palette="sello"]{
+  --ink:#1d1712; --ink-2:#3b2f26; --paper:#fdf3e3; --paper-2:#fffcf6; --muted:#6a5a4a; --faint:#94836f; --red:#c10d10; --red-2:#8f0b10; --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e; --line:rgba(29,23,18,0.14); --line-2:rgba(29,23,18,0.28); --rule:rgba(29,23,18,0.6); --stroke:#1d1712; --stroke-2:rgba(29,23,18,.28); --block:#1d1712; --on-block:#fdf3e3; --on-block-soft:rgba(253,243,227,0.82); --on-block-muted:rgba(253,243,227,0.66); --on-block-line:rgba(253,243,227,0.32); --on-accent:#fdf3e3; --on-gold:#1d1712; --red-edge:#c10d10; --green-text:#1f6b33; --field:#ffffff; --field-checked:#fdf3e3; --photo-bg:#e9dcc7; --dot:rgba(29,23,18,.075); --focus:#c10d10; --focus-ring:rgba(193,13,16,.18); --shadow:rgba(29,23,18,.25); --shadow-soft:rgba(29,23,18,.2); --scrim:rgba(29,23,18,.72); --scrim-2:rgba(29,23,18,.76); --gold-glow:rgba(246,177,28,.5);
   color-scheme:light;
 }
-:root[data-palette="sakura"][data-theme="dark"]{
-  --ink:#f6e8ee; --ink-2:#dfc8d3; --paper:#191015; --paper-2:#241a20; --muted:#b8a0ab; --faint:#9b8590; --red:#8a193a; --red-2:#f3a4bf; --gold:#e7b254; --gold-2:#f1c46a; --green:#2b6a49; --green-2:#82cfa8; --line:rgba(246,232,238,0.16); --line-2:rgba(246,232,238,0.3); --rule:rgba(246,232,238,0.55); --stroke:#e0d2d8; --stroke-2:rgba(246,232,238,.30); --block:#110a0d; --on-block:#f6e8ee; --on-block-soft:rgba(246,232,238,0.82); --on-block-muted:rgba(246,232,238,0.68); --on-block-line:rgba(246,232,238,0.3); --on-accent:#fdf1f4; --on-gold:#2b1a22; --red-edge:#f28daf; --green-text:#82cfa8; --field:#22171c; --field-checked:#32222a; --photo-bg:#2f2027; --dot:rgba(246,232,238,.07); --focus:#f1c46a; --focus-ring:rgba(241,196,106,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(231,178,84,.5);
+:root[data-palette="sello"][data-theme="dark"]{
+  --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913; --muted:#b7a389; --faint:#96826c; --red:#ad0f12; --red-2:#ff9d8e; --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e; --line:rgba(244,231,211,0.16); --line-2:rgba(244,231,211,0.3); --rule:rgba(244,231,211,0.55); --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30); --block:#0d0906; --on-block:#f4e7d3; --on-block-soft:rgba(244,231,211,0.82); --on-block-muted:rgba(244,231,211,0.68); --on-block-line:rgba(244,231,211,0.3); --on-accent:#fdf3e3; --on-gold:#1d1712; --red-edge:#f05a4a; --green-text:#7bd08e; --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17; --dot:rgba(244,231,211,.07); --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(246,177,28,.5);
   color-scheme:dark;
 }
 @media (prefers-color-scheme:dark){
-  :root[data-palette="sakura"]:not([data-theme="light"]){
-    --ink:#f6e8ee; --ink-2:#dfc8d3; --paper:#191015; --paper-2:#241a20; --muted:#b8a0ab; --faint:#9b8590; --red:#8a193a; --red-2:#f3a4bf; --gold:#e7b254; --gold-2:#f1c46a; --green:#2b6a49; --green-2:#82cfa8; --line:rgba(246,232,238,0.16); --line-2:rgba(246,232,238,0.3); --rule:rgba(246,232,238,0.55); --stroke:#e0d2d8; --stroke-2:rgba(246,232,238,.30); --block:#110a0d; --on-block:#f6e8ee; --on-block-soft:rgba(246,232,238,0.82); --on-block-muted:rgba(246,232,238,0.68); --on-block-line:rgba(246,232,238,0.3); --on-accent:#fdf1f4; --on-gold:#2b1a22; --red-edge:#f28daf; --green-text:#82cfa8; --field:#22171c; --field-checked:#32222a; --photo-bg:#2f2027; --dot:rgba(246,232,238,.07); --focus:#f1c46a; --focus-ring:rgba(241,196,106,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(231,178,84,.5);
+  :root[data-palette="sello"]:not([data-theme="light"]){
+    --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913; --muted:#b7a389; --faint:#96826c; --red:#ad0f12; --red-2:#ff9d8e; --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e; --line:rgba(244,231,211,0.16); --line-2:rgba(244,231,211,0.3); --rule:rgba(244,231,211,0.55); --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30); --block:#0d0906; --on-block:#f4e7d3; --on-block-soft:rgba(244,231,211,0.82); --on-block-muted:rgba(244,231,211,0.68); --on-block-line:rgba(244,231,211,0.3); --on-accent:#fdf3e3; --on-gold:#1d1712; --red-edge:#f05a4a; --green-text:#7bd08e; --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17; --dot:rgba(244,231,211,.07); --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(246,177,28,.5);
     color-scheme:dark;
   }
 }
@@ -782,52 +788,54 @@ html:has(body.legal){scroll-padding-top:24px}
     color-scheme:dark;
   }
 }
-/* ===== Modo noche «sello» =====
+/* ===== Modo noche «sakura» =====
  * Tres estados: claro (por defecto), oscuro automático (si el sistema lo pide y
  * la persona no ha elegido) y forzado con <html data-theme="dark"|"light">.
  * El selector #themeToggle (app.js) guarda la preferencia en localStorage.
  * Todo el tema oscuro se resuelve con los tokens semánticos de arriba; aquí
- * solo van los valores. */
+ * solo van los valores. Cada paleta alterna trae su propia noche más arriba. */
 :root[data-theme="dark"]{
-  /* Modo noche «sello»: tinta como fondo, papel de arroz como texto.
+  /* Modo noche «sakura»: ciruela profundo como fondo, rosa claro como texto.
      Mantiene las prohibiciones de contraste (nada de rojo sobre dorado). */
-  --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913;
-  --muted:#b7a389; --faint:#96826c;
-  --red:#ad0f12; --red-2:#ff9d8e;
-  --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e;
-  --line:rgba(244,231,211,.16); --line-2:rgba(244,231,211,.30); --rule:rgba(244,231,211,.55);
-  --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30);
-  --block:#0d0906; --on-block:#f4e7d3;
-  --on-block-soft:rgba(244,231,211,.82); --on-block-muted:rgba(244,231,211,.68); --on-block-line:rgba(244,231,211,.30);
-  --on-accent:#fdf3e3; --on-gold:#1d1712;
-  /* El rojo torii puro no llega a 4.5:1 sobre tinta: el acento rojo sube a coral */
-  --red-edge:#f05a4a; --green-text:#7bd08e;
-  --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17;
-  --dot:rgba(244,231,211,.07);
-  --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30);
+  --ink:#f6e8ee; --ink-2:#dfc8d3; --paper:#191015; --paper-2:#241a20;
+  --muted:#b8a0ab; --faint:#9b8590;
+  --red:#8a193a; --red-2:#f3a4bf;
+  --gold:#e7b254; --gold-2:#f1c46a; --green:#2b6a49; --green-2:#82cfa8;
+  --line:rgba(246,232,238,.16); --line-2:rgba(246,232,238,.30); --rule:rgba(246,232,238,.55);
+  --stroke:#e0d2d8; --stroke-2:rgba(246,232,238,.30);
+  --block:#110a0d; --on-block:#f6e8ee;
+  --on-block-soft:rgba(246,232,238,.82); --on-block-muted:rgba(246,232,238,.68); --on-block-line:rgba(246,232,238,.30);
+  --on-accent:#fdf1f4; --on-gold:#2b1a22;
+  /* El acento rojo sube a rosa para leerse sobre el fondo ciruela */
+  --red-edge:#f28daf; --green-text:#82cfa8;
+  --field:#22171c; --field-checked:#32222a; --photo-bg:#2f2027;
+  --dot:rgba(246,232,238,.07);
+  --focus:#f1c46a; --focus-ring:rgba(241,196,106,.30);
   --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45);
   --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78);
+  --gold-glow:rgba(231,178,84,.5);
   color-scheme:dark;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    /* Modo noche «sello»: tinta como fondo, papel de arroz como texto.
+    /* Modo noche «sakura»: ciruela profundo como fondo, rosa claro como texto.
        Mantiene las prohibiciones de contraste (nada de rojo sobre dorado). */
-    --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913;
-    --muted:#b7a389; --faint:#96826c;
-    --red:#ad0f12; --red-2:#ff9d8e;
-    --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e;
-    --line:rgba(244,231,211,.16); --line-2:rgba(244,231,211,.30); --rule:rgba(244,231,211,.55);
-    --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30);
-    --block:#0d0906; --on-block:#f4e7d3;
-    --on-block-soft:rgba(244,231,211,.82); --on-block-muted:rgba(244,231,211,.68); --on-block-line:rgba(244,231,211,.30);
-    --on-accent:#fdf3e3; --on-gold:#1d1712;
-    --red-edge:#f05a4a; --green-text:#7bd08e;
-    --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17;
-    --dot:rgba(244,231,211,.07);
-    --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30);
+    --ink:#f6e8ee; --ink-2:#dfc8d3; --paper:#191015; --paper-2:#241a20;
+    --muted:#b8a0ab; --faint:#9b8590;
+    --red:#8a193a; --red-2:#f3a4bf;
+    --gold:#e7b254; --gold-2:#f1c46a; --green:#2b6a49; --green-2:#82cfa8;
+    --line:rgba(246,232,238,.16); --line-2:rgba(246,232,238,.30); --rule:rgba(246,232,238,.55);
+    --stroke:#e0d2d8; --stroke-2:rgba(246,232,238,.30);
+    --block:#110a0d; --on-block:#f6e8ee;
+    --on-block-soft:rgba(246,232,238,.82); --on-block-muted:rgba(246,232,238,.68); --on-block-line:rgba(246,232,238,.30);
+    --on-accent:#fdf1f4; --on-gold:#2b1a22;
+    --red-edge:#f28daf; --green-text:#82cfa8;
+    --field:#22171c; --field-checked:#32222a; --photo-bg:#2f2027;
+    --dot:rgba(246,232,238,.07);
+    --focus:#f1c46a; --focus-ring:rgba(241,196,106,.30);
     --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45);
     --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78);
+    --gold-glow:rgba(231,178,84,.5);
     color-scheme:dark;
   }
 }

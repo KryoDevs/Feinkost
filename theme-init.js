@@ -10,9 +10,10 @@ try {
   if (saved === "light" || saved === "dark") {
     document.documentElement.setAttribute("data-theme", saved);
   }
-  /* Paleta alterna (indigo, matcha, sakura, cobre, oceano); "sello" es la base */
+  /* Paleta elegida (sello, indigo, matcha, cobre, oceano); sin atributo = Sakura,
+     que es la paleta por defecto del sitio (los tokens de :root en styles.css) */
   var pal = localStorage.getItem("feinkost.palette");
-  if (pal === "indigo" || pal === "matcha" || pal === "sakura" || pal === "cobre" || pal === "oceano") {
+  if (pal === "sello" || pal === "indigo" || pal === "matcha" || pal === "cobre" || pal === "oceano") {
     document.documentElement.setAttribute("data-palette", pal);
   }
 } catch (e) { /* almacenamiento bloqueado: se queda el tema del sistema */ }
