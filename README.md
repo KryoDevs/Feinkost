@@ -582,6 +582,24 @@ Cómo funciona:
 - Las páginas legales y el panel del local comparten el mismo botón y los
   mismos tokens.
 
+### Paletas alternas
+
+Además de «sello» (la de siempre), hay **5 paletas** que redefinen los mismos
+tokens sin tocar la maqueta: **Índigo** (azul añil), **Matcha** (verde),
+**Sakura** (rosa/ciruela), **Carbón y cobre** (gris + cobre) y **Océano**
+(petróleo). Cada una trae su versión de día y de noche con contraste WCAG AA
+verificado por los tests.
+
+- Se activan con `<html data-palette="indigo|matcha|sakura|cobre|oceano">`
+  (sin atributo = «sello»).
+- En el panel del local (cabecera) hay un `<select id="paletteSel">` que la
+  aplica y la guarda en `localStorage` (`feinkost.palette`); `theme-init.js` la
+  aplica antes del primer pintado y `theme.js` (`applyPalette`,
+  `normalizePalette`, `PALETTE_META`) mantiene el selector y el `theme-color`
+  coherentes.
+- Los bloques CSS viven en `styles.css` (`/* ===== Paletas alternas ===== */`),
+  justo antes del modo noche base.
+
 ## Conversión y experiencia de pedido
 
 - **Estado «Abierto ahora / Cerrado»** calculado en la zona `America/Santiago`

@@ -1841,3 +1841,121 @@ test("acceso al panel: /admin redirige a /admin.html en Vercel y en local", asyn
   const serve = await readFile(new URL("../scripts/serve.mjs", import.meta.url), "utf8");
   assert.match(serve, /if \(path === "\/admin"\) \{\s*\n\s*res\.writeHead\(308, \{ Location: "\/admin\.html" \}\)/);
 });
+
+/* ===== Paletas alternas de color ===== */
+
+const HEX = /^#([0-9a-f]{6})$/i;
+const LUMH = hex => {
+  const c = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16) / 255)
+    .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const RATIOH = (a, b) => { const [x, y] = [LUMH(a), LUMH(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test("paletas alternas: 5 bloques CSS con día, noche (atributo) y noche (sistema)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  const { PALETTES } = await import("../theme.js");
+  const ids = PALETTES.filter(p => p.id !== "sello").map(p => p.id);
+  assert.deepEqual(ids, ["indigo", "matcha", "sakura", "cobre", "oceano"]);
+  for (const id of ids) {
+    assert.match(css, new RegExp(`:root\\[data-palette="${id}"\\]\\{[^}]*--paper:#[0-9a-f]{6}`), `${id}: bloque de día`);
+    assert.match(css, new RegExp(`:root\\[data-palette="${id}"\\]\\[data-theme="dark"\\]\\{[^}]*color-scheme:dark;`), `${id}: bloque de noche`);
+    assert.match(css, new RegExp(`@media \\(prefers-color-scheme:dark\\)\\{\\s*:root\\[data-palette="${id}"\\]:not\\(\\[data-theme="light"\\]\\)\\{`), `${id}: noche del sistema`);
+    // Una paleta no duplica componentes: solo tokens
+    const i = css.indexOf(`:root[data-palette="${id}"]{`);
+    const bloque = css.slice(i, css.indexOf("}", i));
+    for (const m of bloque.matchAll(/(^|\s)([a-z-]+)\s*:/g)) {
+      assert.ok(m[2].startsWith("--") || m[2] === "color-scheme", `${id}: solo tokens (encontrado ${m[2]})`);
+    }
+  }
+  // La paleta «sello» sigue siendo el valor por defecto de :root (sin atributo)
+  assert.match(css, /:root\{\s*\n\s*--ink:#1d1712;/);
+  assert.equal(css.includes(':root[data-palette="sello"]'), false, "«sello» no necesita bloque propio");
+});
+
+test("paletas alternas: contraste WCAG AA en día y en noche", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  const { PALETTES } = await import("../theme.js");
+  const ids = PALETTES.filter(p => p.id !== "sello").map(p => p.id);
+  // Lee el bloque de tokens de una paleta concreta (día o noche)
+  const tokensPal = (id, noche) => {
+    const ini = noche
+      ? `:root[data-palette="${id}"][data-theme="dark"]{`
+      : `:root[data-palette="${id}"]{`;
+    const i = css.indexOf(ini);
+    assert.ok(i >= 0, `falta ${ini}`);
+    const fin = css.indexOf("}", i);
+    const out = {};
+    for (const m of css.slice(i, fin).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+    return out;
+  };
+  const pares = [
+    ["--ink", "--paper", 7], ["--ink-2", "--paper", 7], ["--ink", "--paper-2", 7],
+    ["--muted", "--paper", 4.5], ["--muted", "--paper-2", 4.5],
+    ["--red-2", "--paper", 4.5], ["--red-2", "--paper-2", 4.5], ["--green-text", "--paper", 4.5],
+    ["--on-accent", "--red", 4.5], ["--on-accent", "--green", 4.5], ["--on-gold", "--gold", 4.5],
+    ["--red-edge", "--paper", 4.5], ["--red-edge", "--paper-2", 4.5],
+    ["--on-block", "--block", 7], ["--gold", "--block", 4.5], ["--on-block-soft", "--block", 4.5],
+    ["--ink", "--field", 7], ["--muted", "--field", 4.5], ["--ink", "--field-checked", 7],
+    ["--red-2", "--gold", 4.5],
+  ];
+  const paresNoche = pares.concat([
+    ["--faint", "--paper", 4.5], ["--focus", "--paper", 3], ["--gold", "--paper", 3], ["--ink-2", "--paper-2", 4.5],
+  ]);
+  // --on-block-soft es rgba(...) en los bloques oscuros: se compara con --on-block
+  const soft = v => (v && v.startsWith("rgba(") ? "#" + v.match(/\d+/g).slice(0, 3).map(n => (+n).toString(16).padStart(2, "0")).join("") : v);
+  for (const id of ids) {
+    for (const [noche, lista] of [[false, pares], [true, paresNoche.filter(p => !(p[0] === "--red-2" && p[1] === "--gold"))]]) {
+      const t = tokensPal(id, noche);
+      for (const [a, b, min] of lista) {
+        const va = a === "--on-block-soft" ? soft(t[a]) : t[a];
+        assert.ok(HEX.test(va || "") && HEX.test(t[b] || ""), `${id}/${noche ? "noche" : "día"}: faltan ${a} o ${b}`);
+        const r = RATIOH(va, t[b]);
+        assert.ok(r >= min, `${id}/${noche ? "noche" : "día"}: ${a} sobre ${b} = ${r.toFixed(2)} (< ${min})`);
+      }
+    }
+  }
+});
+
+test("paletas alternas: theme.js las expone y theme-init.js las aplica antes del pintado", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const theme = await readFile(new URL("../theme.js", import.meta.url), "utf8");
+  assert.match(theme, /export const PALETTE_KEY = "feinkost\.palette"/);
+  assert.match(theme, /export const PALETTES = \[/);
+  assert.match(theme, /export const normalizePalette = /);
+  assert.match(theme, /export function applyPalette\(/);
+  assert.match(theme, /root\.setAttribute\("data-palette", p\)/);
+  assert.match(theme, /root\.removeAttribute\("data-palette"\)/);
+  assert.match(theme, /id="paletteSel"/);
+  // Funciones puras reexportadas por app.js
+  const { normalizePalette, PALETTES, PALETTE_META } = await import("../app.js");
+  assert.equal(normalizePalette("indigo"), "indigo");
+  assert.equal(normalizePalette("sello"), "sello");
+  assert.equal(normalizePalette("morado"), null);
+  for (const p of PALETTES) assert.ok(HEX.test(PALETTE_META[p.id].light) && HEX.test(PALETTE_META[p.id].dark), `theme-color de ${p.id}`);
+  // theme-init.js aplica la paleta guardada (externo, sin inline)
+  const init = await readFile(new URL("../theme-init.js", import.meta.url), "utf8");
+  assert.match(init, /localStorage\.getItem\("feinkost\.palette"\)/);
+  assert.match(init, /document\.documentElement\.setAttribute\("data-palette", pal\)/);
+  assert.doesNotMatch(init, /innerHTML|eval\(|document\.write/);
+});
+
+test("paletas alternas: selector en el panel del local y sin estilos inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../admin.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(html, /<label class="palette-pick" for="paletteSel">/);
+  assert.match(html, /<select id="paletteSel" name="paletteSel"/);
+  for (const id of ["sello", "indigo", "matcha", "sakura", "cobre", "oceano"]) {
+    assert.match(html, new RegExp(`<option value="${id}">`), `opción ${id}`);
+  }
+  assert.doesNotMatch(html, /style="|<style>/);
+  // Etiqueta accesible: el texto visible dice «Paleta»
+  assert.match(html, /<label class="palette-pick" for="paletteSel"><span>Paleta<\/span>/);
+  // Control con área táctil de 44 px y tokens (no colores fijos)
+  assert.match(css, /\.palette-pick select\{[^}]*min-height:44px/);
+  assert.match(css, /\.palette-pick select\{[^}]*background:var\(--field\);color:var\(--ink\)/);
+});

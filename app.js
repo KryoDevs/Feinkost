@@ -10,7 +10,7 @@
 import { createOrder, getOrder, getMenu, newClientToken, cartToItems, sendFeedback } from "./api-client.js";
 import { readLastOrder, writeLastOrder, clearLastOrder, orderIdFromSearch, isTerminalStatus, orderTtlLabel } from "./order-state.js";
 import { setupTheme } from "./theme.js";
-export { THEME_KEY, THEME_META, normalizeTheme, resolvedTheme, nextTheme, applyTheme, setupTheme } from "./theme.js";
+export { THEME_KEY, THEME_META, PALETTE_KEY, PALETTES, PALETTE_META, normalizeTheme, normalizePalette, resolvedTheme, nextTheme, applyTheme, applyPalette, setupTheme } from "./theme.js";
 
 /* ===== Configuración centralizada (única fuente de verdad) =====
  * Todos los datos del negocio viven aquí: WhatsApp, ubicación, horarios,
