@@ -12,7 +12,7 @@ en **Vercel Functions (Node.js) + Postgres gestionado en Supabase**.
 index.html                 portada (sin CSS ni script inline; JSON-LD schema.org horneado)
 terminos.html              términos y condiciones (Ley 19.496)
 privacidad.html            política de privacidad (Leyes 19.628 y 21.719)
-styles.css                 todos los estilos (identidad «sello»: papel de arroz, tinta, rojo torii, dorado y perfil redondeado; incluye el modo noche)
+styles.css                 todos los estilos (paleta por defecto Sakura: papel rosado, tinta ciruela, acento y oro; «sello» y 4 paletas más como alternas; incluye el modo noche)
 fonts/                     tipografías locales OFL (Calistoga, Hanken Grotesk variable, Space Mono) + OFL.txt
 app.js                     configuración (SITE, CATS) y lógica: menú, carrito, drawer, WhatsApp
 photos/                    fotos reales de los platos (WebP optimizado)
@@ -20,7 +20,7 @@ logo.png                   logo / favicon (PNG 512×512)
 og-image.png               imagen social 1200×630
 icon-192.png, icon-512.png, apple-touch-icon.png
 manifest.webmanifest       PWA: nombre, iconos, shortcuts, colores
-sw.js                      service worker (precache + offline básico), versión v14
+sw.js                      service worker (precache + offline básico), versión v15
 theme-init.js              aplica el tema claro/noche guardado antes del primer pintado (en el <head>)
 theme.js                   lógica del tema (botón sol/luna, theme-color, favicon) para la portada y el panel
 robots.txt, sitemap.xml    SEO técnico
@@ -555,15 +555,21 @@ el navegador los bloqueará (hay tests que verifican la CSP).
 
 ## Tema claro y modo noche
 
-La identidad «sello» tiene dos temas con los mismos componentes:
+La paleta por defecto es **Sakura** (rosa sakura y ciruela sobre papel rosado,
+con oro) y tiene dos temas con los mismos componentes:
 
-- **Claro** (por defecto): papel de arroz `#fdf3e3`, tinta `#1d1712`, rojo
-  torii `#c10d10`, dorado `#f6b11c`.
-- **Noche**: tinta `#16110d` de fondo, papel de arroz `#f4e7d3` de texto,
-  tarjetas `#211913`, campos `#1a130e`, bloques invertidos `#0d0906` y el rojo
-  de texto/iconos subido a coral `#f05a4a` (el rojo torii no llega a 4.5:1
-  sobre tinta). Se mantienen las prohibiciones: sobre rojo va papel; sobre
-  dorado va tinta.
+- **Claro** (por defecto): papel rosado `#fbf1ef`, tinta ciruela `#2b1a22`,
+  acento rojo ciruela `#a41e45`, oro `#dfa541`.
+- **Noche**: ciruela profundo `#191015` de fondo, rosa claro `#f6e8ee` de texto,
+  tarjetas `#241a20`, campos `#22171c`, bloques invertidos `#110a0d` y el acento
+  de texto/iconos subido a rosa `#f28daf` (el rojo ciruela no llega a 4.5:1
+  sobre el fondo). Se mantienen las prohibiciones: sobre acento va papel claro;
+  sobre oro va tinta.
+
+La identidad original **«sello»** (papel de arroz `#fdf3e3`, tinta `#1d1712`,
+rojo torii `#c10d10`, dorado `#f6b11c`; noche `#16110d` / `#f4e7d3` /
+`#f05a4a`) sigue disponible como paleta alterna con
+`<html data-palette="sello">`.
 
 Cómo funciona:
 
@@ -574,13 +580,31 @@ Cómo funciona:
   solo con CSS.
 - El botón sol/luna de la cabecera (`[data-theme-toggle]`, 44 px) alterna y
   guarda; `theme.js` mantiene `aria-label`, `meta theme-color`
-  (`#1d1712` claro / `#16110d` noche) y favicon (en noche, icono dorado).
+  (`#2b1a22` claro / `#191015` noche con Sakura) y favicon (en noche, icono dorado).
 - Todo el tema vive en tokens semánticos de `styles.css` (`--block`,
   `--on-block`, `--stroke`, `--field`, `--on-accent`, `--on-gold`,
   `--red-edge`, `--focus`…): las reglas de componentes no llevan colores
   fijos y los tests verifican el contraste AA de los pares de ambos temas.
 - Las páginas legales y el panel del local comparten el mismo botón y los
   mismos tokens.
+
+### Paletas alternas
+
+La paleta por defecto es **Sakura** (los tokens de `:root`, sin atributo). Sobre
+ella hay **5 paletas alternas** que redefinen los mismos tokens sin tocar la
+maqueta: **Sello** (la identidad original), **Índigo** (azul añil), **Matcha**
+(verde), **Carbón y cobre** (gris + cobre) y **Océano** (petróleo). Cada una trae
+su versión de día y de noche con contraste WCAG AA verificado por los tests.
+
+- Se activan con `<html data-palette="sello|indigo|matcha|cobre|oceano">`
+  (sin atributo = Sakura, la de por defecto).
+- En el panel del local (cabecera) hay un `<select id="paletteSel">` que la
+  aplica y la guarda en `localStorage` (`feinkost.palette`); `theme-init.js` la
+  aplica antes del primer pintado y `theme.js` (`applyPalette`,
+  `normalizePalette`, `PALETTE_META`) mantiene el selector y el `theme-color`
+  coherentes.
+- Los bloques CSS viven en `styles.css` (`/* ===== Paletas alternas ===== */`),
+  justo antes del modo noche base.
 
 ## Conversión y experiencia de pedido
 
@@ -611,11 +635,11 @@ Cómo funciona:
   `id`, `lang`, iconos 192/512 y maskable, accesos directos «Ver el menú» y
   «Cómo llegar») + `apple-touch-icon.png`. El botón «Instalar aplicación»
   aparece cuando el navegador dispara `beforeinstallprompt`.
-- **Service worker** (`sw.js`, versión `v14`): precachea estilos, JS, logo,
+- **Service worker** (`sw.js`, versión `v15`): precachea estilos, JS, logo,
   iconos, páginas legales, las cinco fuentes locales y todas las fotos del menú. HTML/JS/CSS van **red primero** (cambios inmediatos con red);
   imágenes **caché primero**. Solo intercepta el mismo origen.
   - Al subir un cambio importante que invalide la caché, sube `VERSION` en
-    `sw.js` (p. ej. a `v14`).
+    `sw.js` (p. ej. a `v15`).
   - Solo se registra en `https` o `localhost` (requisito de los SW).
   - Añadir una foto nueva al menú implica agregarla también a `PRECACHE`
     (el test y `npm run check` fallan si falta).

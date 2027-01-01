@@ -1,5 +1,7 @@
-/* Feinkost Foodtruck — identidad «sello»: papel de arroz #fdf3e3, tinta #1d1712,
- * rojo torii #c10d10, dorado #f6b11c. Tipografías locales (OFL) en /fonts. */
+/* Feinkost Foodtruck — paleta por defecto Sakura: papel rosado #fbf1ef, tinta ciruela
+ * #2b1a22, acento rojo ciruela #a41e45 y oro #dfa541. La identidad «sello» (papel de
+ * arroz #fdf3e3, tinta #1d1712, rojo torii #c10d10, dorado #f6b11c) sigue disponible
+ * con <html data-palette="sello">. Tipografías locales (OFL) en /fonts. */
 
 @font-face{font-family:"Calistoga";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/calistoga-latin-400-normal.woff2") format("woff2")}
 @font-face{font-family:"Hanken Grotesk";font-style:normal;font-weight:100 900;font-display:swap;src:url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2")}
@@ -9,21 +11,23 @@
 
 *{box-sizing:border-box}
 :root{
-  --ink:#1d1712; --ink-2:#3b2f26; --paper:#fdf3e3; --paper-2:#fffcf6;
-  --muted:#6a5a4a; --faint:#94836f; --red:#c10d10; --red-2:#8f0b10;
-  --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e;
-  --line:rgba(29,23,18,.14); --line-2:rgba(29,23,18,.28); --rule:rgba(29,23,18,.6);
+  /* Paleta por defecto: Sakura (桜) — rosa sakura y ciruela sobre papel rosado, con oro */
+  --ink:#2b1a22; --ink-2:#48313c; --paper:#fbf1ef; --paper-2:#fefaf8;
+  --muted:#6a5560; --faint:#97828d; --red:#a41e45; --red-2:#7f1736;
+  --gold:#dfa541; --gold-2:#ecb95c; --green:#2b6a49; --green-2:#82cfa8;
+  --line:rgba(43,26,34,.14); --line-2:rgba(43,26,34,.28); --rule:rgba(43,26,34,.6);
   /* Tokens semánticos (se redefinen en modo noche, ver el final del archivo) */
-  --stroke:#1d1712; --stroke-2:rgba(29,23,18,.28);
-  --block:#1d1712; --on-block:#fdf3e3;
-  --on-block-soft:rgba(253,243,227,.82); --on-block-muted:rgba(253,243,227,.66); --on-block-line:rgba(253,243,227,.32);
-  --on-accent:#fdf3e3; --on-gold:#1d1712;
-  --red-edge:#c10d10; --green-text:#1f6b33;
-  --field:#ffffff; --field-checked:#fdf3e3; --photo-bg:#e9dcc7;
-  --dot:rgba(29,23,18,.075);
-  --focus:#c10d10; --focus-ring:rgba(193,13,16,.18);
-  --shadow:rgba(29,23,18,.25); --shadow-soft:rgba(29,23,18,.2);
-  --scrim:rgba(29,23,18,.72); --scrim-2:rgba(29,23,18,.76);
+  --stroke:#2b1a22; --stroke-2:rgba(43,26,34,.28);
+  --block:#2b1a22; --on-block:#fbf1ef;
+  --on-block-soft:rgba(251,241,239,.82); --on-block-muted:rgba(251,241,239,.66); --on-block-line:rgba(251,241,239,.32);
+  --on-accent:#fef6f4; --on-gold:#2b1a22;
+  --red-edge:#a41e45; --green-text:#2b6a49;
+  --field:#fefcfb; --field-checked:#fbf1ef; --photo-bg:#f0dfdb;
+  --dot:rgba(43,26,34,.075);
+  --focus:#a41e45; --focus-ring:rgba(164,30,69,.18);
+  --shadow:rgba(43,26,34,.25); --shadow-soft:rgba(43,26,34,.2);
+  --scrim:rgba(43,26,34,.72); --scrim-2:rgba(43,26,34,.76);
+  --gold-glow:rgba(223,165,65,.5);
   --f-display:"Calistoga","Iowan Old Style",Georgia,serif;
   --f-body:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --f-mono:"Space Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -521,6 +525,10 @@ html:has(body.legal){scroll-padding-top:24px}
 .legal main a:hover{color:var(--ink)}
 .legal strong{color:var(--ink)}
 .legal-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.palette-pick{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.palette-pick span{font-family:var(--f-mono);font-size:.6rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.palette-pick select{min-height:44px;padding:8px 12px;border:2px solid var(--stroke);border-radius:var(--r-pill);background:var(--field);color:var(--ink);font-weight:600;font-size:.8rem}
+.palette-pick select:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--focus-ring)}
 .legal-back{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);text-decoration:none;font-weight:700;font-size:.86rem}
 .legal-back:hover{color:var(--red-2)}
 .legal-box{margin:18px 0;padding:18px 20px;border:2px solid var(--stroke);border-left:8px solid var(--gold);border-radius:var(--r-sm);background:var(--paper-2)}
@@ -690,52 +698,144 @@ html:has(body.legal){scroll-padding-top:24px}
 .admin-daily-meta{margin:12px 0 0;font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
 
 
-/* ===== Modo noche «sello» =====
+
+
+/* ===== Paletas alternas =====
+ * Por defecto manda Sakura (los tokens de :root). Cada paleta alterna redefine
+ * los mismos tokens y se activa con <html data-palette="…">: «sello» recupera la
+ * identidad original (papel de arroz, rojo torii, dorado) y el resto son
+ * variantes. El modo noche funciona igual que en la paleta base: atributo
+ * data-theme o prefers-color-scheme. Una paleta no toca la maqueta ni los
+ * componentes. Todas las combinaciones de texto pasan WCAG AA (lo verifican
+ * los tests). */
+
+/* Índigo (藍) — Añil japonés sobre papel de arroz, con oro ocre */
+:root[data-palette="indigo"]{
+  --ink:#16202e; --ink-2:#303d4f; --paper:#f2f0e9; --paper-2:#fbfaf6; --muted:#55606f; --faint:#7f8a99; --red:#26497d; --red-2:#1c3a66; --gold:#d99e2e; --gold-2:#e7b347; --green:#2a6a52; --green-2:#7ccfad; --line:rgba(22,32,46,0.14); --line-2:rgba(22,32,46,0.28); --rule:rgba(22,32,46,0.6); --stroke:#16202e; --stroke-2:rgba(22,32,46,.28); --block:#16202e; --on-block:#f2f0e9; --on-block-soft:rgba(242,240,233,0.82); --on-block-muted:rgba(242,240,233,0.66); --on-block-line:rgba(242,240,233,0.32); --on-accent:#f8f7f2; --on-gold:#16202e; --red-edge:#26497d; --green-text:#2a6a52; --field:#fdfdfb; --field-checked:#f2f0e9; --photo-bg:#e6e1d5; --dot:rgba(22,32,46,.075); --focus:#26497d; --focus-ring:rgba(38,73,125,.18); --shadow:rgba(22,32,46,.25); --shadow-soft:rgba(22,32,46,.2); --scrim:rgba(22,32,46,.72); --scrim-2:rgba(22,32,46,.76); --gold-glow:rgba(217,158,46,.5);
+  color-scheme:light;
+}
+:root[data-palette="indigo"][data-theme="dark"]{
+  --ink:#e7edf5; --ink-2:#c6d1de; --paper:#0f1620; --paper-2:#18222f; --muted:#9aa7ba; --faint:#7b8aa0; --red:#1f3e6e; --red-2:#9dbbf0; --gold:#e6b04a; --gold-2:#f2c463; --green:#2a6a52; --green-2:#7ccfad; --line:rgba(231,237,245,0.16); --line-2:rgba(231,237,245,0.3); --rule:rgba(231,237,245,0.55); --stroke:#d1d8e0; --stroke-2:rgba(231,237,245,.30); --block:#090e16; --on-block:#e7edf5; --on-block-soft:rgba(231,237,245,0.82); --on-block-muted:rgba(231,237,245,0.68); --on-block-line:rgba(231,237,245,0.3); --on-accent:#eef2f8; --on-gold:#16202e; --red-edge:#8fb3f2; --green-text:#7ccfad; --field:#131b26; --field-checked:#1d2837; --photo-bg:#1d2735; --dot:rgba(231,237,245,.07); --focus:#f2c463; --focus-ring:rgba(242,196,99,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(230,176,74,.5);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root[data-palette="indigo"]:not([data-theme="light"]){
+    --ink:#e7edf5; --ink-2:#c6d1de; --paper:#0f1620; --paper-2:#18222f; --muted:#9aa7ba; --faint:#7b8aa0; --red:#1f3e6e; --red-2:#9dbbf0; --gold:#e6b04a; --gold-2:#f2c463; --green:#2a6a52; --green-2:#7ccfad; --line:rgba(231,237,245,0.16); --line-2:rgba(231,237,245,0.3); --rule:rgba(231,237,245,0.55); --stroke:#d1d8e0; --stroke-2:rgba(231,237,245,.30); --block:#090e16; --on-block:#e7edf5; --on-block-soft:rgba(231,237,245,0.82); --on-block-muted:rgba(231,237,245,0.68); --on-block-line:rgba(231,237,245,0.3); --on-accent:#eef2f8; --on-gold:#16202e; --red-edge:#8fb3f2; --green-text:#7ccfad; --field:#131b26; --field-checked:#1d2837; --photo-bg:#1d2735; --dot:rgba(231,237,245,.07); --focus:#f2c463; --focus-ring:rgba(242,196,99,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(230,176,74,.5);
+    color-scheme:dark;
+  }
+}
+
+/* Matcha (抹茶) — Verde matcha tostado sobre crema, con ámbar */
+:root[data-palette="matcha"]{
+  --ink:#1a2417; --ink-2:#34412d; --paper:#f3f0e1; --paper-2:#fbf9ef; --muted:#54614b; --faint:#7d8973; --red:#456a2d; --red-2:#293f18; --gold:#d9a12b; --gold-2:#e8b648; --green:#1e6b46; --green-2:#7cd0a7; --line:rgba(26,36,23,0.14); --line-2:rgba(26,36,23,0.28); --rule:rgba(26,36,23,0.6); --stroke:#1a2417; --stroke-2:rgba(26,36,23,.28); --block:#1a2417; --on-block:#f3f0e1; --on-block-soft:rgba(243,240,225,0.82); --on-block-muted:rgba(243,240,225,0.66); --on-block-line:rgba(243,240,225,0.32); --on-accent:#f8f6eb; --on-gold:#1a2417; --red-edge:#456a2d; --green-text:#1e6b46; --field:#fdfdf8; --field-checked:#f3f0e1; --photo-bg:#e8e3cf; --dot:rgba(26,36,23,.075); --focus:#456a2d; --focus-ring:rgba(69,106,45,.18); --shadow:rgba(26,36,23,.25); --shadow-soft:rgba(26,36,23,.2); --scrim:rgba(26,36,23,.72); --scrim-2:rgba(26,36,23,.76); --gold-glow:rgba(217,161,43,.5);
+  color-scheme:light;
+}
+:root[data-palette="matcha"][data-theme="dark"]{
+  --ink:#e8efe1; --ink-2:#cbd6c0; --paper:#0e140c; --paper-2:#172015; --muted:#9eab93; --faint:#7e8c72; --red:#35561f; --red-2:#b8d696; --gold:#e3ad3f; --gold-2:#efc35e; --green:#2a6a52; --green-2:#7cd0a7; --line:rgba(232,239,225,0.16); --line-2:rgba(232,239,225,0.3); --rule:rgba(232,239,225,0.55); --stroke:#d2d9cc; --stroke-2:rgba(232,239,225,.30); --block:#080d06; --on-block:#e8efe1; --on-block-soft:rgba(232,239,225,0.82); --on-block-muted:rgba(232,239,225,0.68); --on-block-line:rgba(232,239,225,0.3); --on-accent:#eef3e7; --on-gold:#1a2417; --red-edge:#9dc87b; --green-text:#7cd0a7; --field:#131a10; --field-checked:#1e2a18; --photo-bg:#1d2716; --dot:rgba(232,239,225,.07); --focus:#efc35e; --focus-ring:rgba(239,195,94,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(227,173,63,.5);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root[data-palette="matcha"]:not([data-theme="light"]){
+    --ink:#e8efe1; --ink-2:#cbd6c0; --paper:#0e140c; --paper-2:#172015; --muted:#9eab93; --faint:#7e8c72; --red:#35561f; --red-2:#b8d696; --gold:#e3ad3f; --gold-2:#efc35e; --green:#2a6a52; --green-2:#7cd0a7; --line:rgba(232,239,225,0.16); --line-2:rgba(232,239,225,0.3); --rule:rgba(232,239,225,0.55); --stroke:#d2d9cc; --stroke-2:rgba(232,239,225,.30); --block:#080d06; --on-block:#e8efe1; --on-block-soft:rgba(232,239,225,0.82); --on-block-muted:rgba(232,239,225,0.68); --on-block-line:rgba(232,239,225,0.3); --on-accent:#eef3e7; --on-gold:#1a2417; --red-edge:#9dc87b; --green-text:#7cd0a7; --field:#131a10; --field-checked:#1e2a18; --photo-bg:#1d2716; --dot:rgba(232,239,225,.07); --focus:#efc35e; --focus-ring:rgba(239,195,94,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(227,173,63,.5);
+    color-scheme:dark;
+  }
+}
+
+/* Sello (印) — Papel de arroz, tinta, rojo torii y dorado (la identidad original) */
+:root[data-palette="sello"]{
+  --ink:#1d1712; --ink-2:#3b2f26; --paper:#fdf3e3; --paper-2:#fffcf6; --muted:#6a5a4a; --faint:#94836f; --red:#c10d10; --red-2:#8f0b10; --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e; --line:rgba(29,23,18,0.14); --line-2:rgba(29,23,18,0.28); --rule:rgba(29,23,18,0.6); --stroke:#1d1712; --stroke-2:rgba(29,23,18,.28); --block:#1d1712; --on-block:#fdf3e3; --on-block-soft:rgba(253,243,227,0.82); --on-block-muted:rgba(253,243,227,0.66); --on-block-line:rgba(253,243,227,0.32); --on-accent:#fdf3e3; --on-gold:#1d1712; --red-edge:#c10d10; --green-text:#1f6b33; --field:#ffffff; --field-checked:#fdf3e3; --photo-bg:#e9dcc7; --dot:rgba(29,23,18,.075); --focus:#c10d10; --focus-ring:rgba(193,13,16,.18); --shadow:rgba(29,23,18,.25); --shadow-soft:rgba(29,23,18,.2); --scrim:rgba(29,23,18,.72); --scrim-2:rgba(29,23,18,.76); --gold-glow:rgba(246,177,28,.5);
+  color-scheme:light;
+}
+:root[data-palette="sello"][data-theme="dark"]{
+  --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913; --muted:#b7a389; --faint:#96826c; --red:#ad0f12; --red-2:#ff9d8e; --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e; --line:rgba(244,231,211,0.16); --line-2:rgba(244,231,211,0.3); --rule:rgba(244,231,211,0.55); --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30); --block:#0d0906; --on-block:#f4e7d3; --on-block-soft:rgba(244,231,211,0.82); --on-block-muted:rgba(244,231,211,0.68); --on-block-line:rgba(244,231,211,0.3); --on-accent:#fdf3e3; --on-gold:#1d1712; --red-edge:#f05a4a; --green-text:#7bd08e; --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17; --dot:rgba(244,231,211,.07); --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(246,177,28,.5);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root[data-palette="sello"]:not([data-theme="light"]){
+    --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913; --muted:#b7a389; --faint:#96826c; --red:#ad0f12; --red-2:#ff9d8e; --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e; --line:rgba(244,231,211,0.16); --line-2:rgba(244,231,211,0.3); --rule:rgba(244,231,211,0.55); --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30); --block:#0d0906; --on-block:#f4e7d3; --on-block-soft:rgba(244,231,211,0.82); --on-block-muted:rgba(244,231,211,0.68); --on-block-line:rgba(244,231,211,0.3); --on-accent:#fdf3e3; --on-gold:#1d1712; --red-edge:#f05a4a; --green-text:#7bd08e; --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17; --dot:rgba(244,231,211,.07); --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(246,177,28,.5);
+    color-scheme:dark;
+  }
+}
+
+/* Carbón y cobre (炭) — Gris carbón y papel hueso, con cobre y latón */
+:root[data-palette="cobre"]{
+  --ink:#191614; --ink-2:#35302a; --paper:#f2eee7; --paper-2:#faf7f2; --muted:#5b534b; --faint:#857b71; --red:#a04a19; --red-2:#652a0c; --gold:#d6a34a; --gold-2:#e4b662; --green:#2c6944; --green-2:#7fd0a4; --line:rgba(25,22,20,0.14); --line-2:rgba(25,22,20,0.28); --rule:rgba(25,22,20,0.6); --stroke:#191614; --stroke-2:rgba(25,22,20,.28); --block:#191614; --on-block:#f2eee7; --on-block-soft:rgba(242,238,231,0.82); --on-block-muted:rgba(242,238,231,0.66); --on-block-line:rgba(242,238,231,0.32); --on-accent:#fbf7f1; --on-gold:#191614; --red-edge:#a04a19; --green-text:#2c6944; --field:#fdfcfa; --field-checked:#f2eee7; --photo-bg:#e9e2d5; --dot:rgba(25,22,20,.075); --focus:#a04a19; --focus-ring:rgba(160,74,25,.18); --shadow:rgba(25,22,20,.25); --shadow-soft:rgba(25,22,20,.2); --scrim:rgba(25,22,20,.72); --scrim-2:rgba(25,22,20,.76); --gold-glow:rgba(214,163,74,.5);
+  color-scheme:light;
+}
+:root[data-palette="cobre"][data-theme="dark"]{
+  --ink:#efebe3; --ink-2:#d3c9be; --paper:#131110; --paper-2:#1d1a17; --muted:#aba095; --faint:#90857a; --red:#7d3710; --red-2:#eda978; --gold:#deb15a; --gold-2:#ecc273; --green:#2c6944; --green-2:#7fd0a4; --line:rgba(239,235,227,0.16); --line-2:rgba(239,235,227,0.3); --rule:rgba(239,235,227,0.55); --stroke:#d9d5ce; --stroke-2:rgba(239,235,227,.30); --block:#0b0908; --on-block:#efebe3; --on-block-soft:rgba(239,235,227,0.82); --on-block-muted:rgba(239,235,227,0.68); --on-block-line:rgba(239,235,227,0.3); --on-accent:#f7f0e9; --on-gold:#191614; --red-edge:#e89965; --green-text:#7fd0a4; --field:#1c1815; --field-checked:#2a231d; --photo-bg:#28221d; --dot:rgba(239,235,227,.07); --focus:#ecc273; --focus-ring:rgba(236,194,115,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(222,177,90,.5);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root[data-palette="cobre"]:not([data-theme="light"]){
+    --ink:#efebe3; --ink-2:#d3c9be; --paper:#131110; --paper-2:#1d1a17; --muted:#aba095; --faint:#90857a; --red:#7d3710; --red-2:#eda978; --gold:#deb15a; --gold-2:#ecc273; --green:#2c6944; --green-2:#7fd0a4; --line:rgba(239,235,227,0.16); --line-2:rgba(239,235,227,0.3); --rule:rgba(239,235,227,0.55); --stroke:#d9d5ce; --stroke-2:rgba(239,235,227,.30); --block:#0b0908; --on-block:#efebe3; --on-block-soft:rgba(239,235,227,0.82); --on-block-muted:rgba(239,235,227,0.68); --on-block-line:rgba(239,235,227,0.3); --on-accent:#f7f0e9; --on-gold:#191614; --red-edge:#e89965; --green-text:#7fd0a4; --field:#1c1815; --field-checked:#2a231d; --photo-bg:#28221d; --dot:rgba(239,235,227,.07); --focus:#ecc273; --focus-ring:rgba(236,194,115,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(222,177,90,.5);
+    color-scheme:dark;
+  }
+}
+
+/* Océano (海) — Verde petróleo profundo sobre sal, con arena dorada */
+:root[data-palette="oceano"]{
+  --ink:#10201f; --ink-2:#293c3a; --paper:#eef3f2; --paper-2:#f8fbfa; --muted:#4c5e5b; --faint:#788b89; --red:#0e5e6f; --red-2:#0a4351; --gold:#d5a543; --gold-2:#e5b95e; --green:#216b4e; --green-2:#78cfad; --line:rgba(16,32,31,0.14); --line-2:rgba(16,32,31,0.28); --rule:rgba(16,32,31,0.6); --stroke:#10201f; --stroke-2:rgba(16,32,31,.28); --block:#10201f; --on-block:#eef3f2; --on-block-soft:rgba(238,243,242,0.82); --on-block-muted:rgba(238,243,242,0.66); --on-block-line:rgba(238,243,242,0.32); --on-accent:#f5fbfa; --on-gold:#10201f; --red-edge:#0e5e6f; --green-text:#216b4e; --field:#fcfdfd; --field-checked:#eef3f2; --photo-bg:#dfe7e4; --dot:rgba(16,32,31,.075); --focus:#0e5e6f; --focus-ring:rgba(14,94,111,.18); --shadow:rgba(16,32,31,.25); --shadow-soft:rgba(16,32,31,.2); --scrim:rgba(16,32,31,.72); --scrim-2:rgba(16,32,31,.76); --gold-glow:rgba(213,165,67,.5);
+  color-scheme:light;
+}
+:root[data-palette="oceano"][data-theme="dark"]{
+  --ink:#e5f1ef; --ink-2:#c3d2d0; --paper:#0c1516; --paper-2:#15201f; --muted:#97a9a6; --faint:#7a8d89; --red:#0c4d5c; --red-2:#8dd3e0; --gold:#e2b350; --gold-2:#eec56c; --green:#216b4e; --green-2:#78cfad; --line:rgba(229,241,239,0.16); --line-2:rgba(229,241,239,0.3); --rule:rgba(229,241,239,0.55); --stroke:#cfdbd9; --stroke-2:rgba(229,241,239,.30); --block:#070f10; --on-block:#e5f1ef; --on-block-soft:rgba(229,241,239,0.82); --on-block-muted:rgba(229,241,239,0.68); --on-block-line:rgba(229,241,239,0.3); --on-accent:#eef6f6; --on-gold:#10201f; --red-edge:#7cc6d6; --green-text:#78cfad; --field:#111b1b; --field-checked:#1b2a29; --photo-bg:#1a2626; --dot:rgba(229,241,239,.07); --focus:#eec56c; --focus-ring:rgba(238,197,108,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(226,179,80,.5);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root[data-palette="oceano"]:not([data-theme="light"]){
+    --ink:#e5f1ef; --ink-2:#c3d2d0; --paper:#0c1516; --paper-2:#15201f; --muted:#97a9a6; --faint:#7a8d89; --red:#0c4d5c; --red-2:#8dd3e0; --gold:#e2b350; --gold-2:#eec56c; --green:#216b4e; --green-2:#78cfad; --line:rgba(229,241,239,0.16); --line-2:rgba(229,241,239,0.3); --rule:rgba(229,241,239,0.55); --stroke:#cfdbd9; --stroke-2:rgba(229,241,239,.30); --block:#070f10; --on-block:#e5f1ef; --on-block-soft:rgba(229,241,239,0.82); --on-block-muted:rgba(229,241,239,0.68); --on-block-line:rgba(229,241,239,0.3); --on-accent:#eef6f6; --on-gold:#10201f; --red-edge:#7cc6d6; --green-text:#78cfad; --field:#111b1b; --field-checked:#1b2a29; --photo-bg:#1a2626; --dot:rgba(229,241,239,.07); --focus:#eec56c; --focus-ring:rgba(238,197,108,.30); --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45); --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78); --gold-glow:rgba(226,179,80,.5);
+    color-scheme:dark;
+  }
+}
+/* ===== Modo noche «sakura» =====
  * Tres estados: claro (por defecto), oscuro automático (si el sistema lo pide y
  * la persona no ha elegido) y forzado con <html data-theme="dark"|"light">.
  * El selector #themeToggle (app.js) guarda la preferencia en localStorage.
  * Todo el tema oscuro se resuelve con los tokens semánticos de arriba; aquí
- * solo van los valores. */
+ * solo van los valores. Cada paleta alterna trae su propia noche más arriba. */
 :root[data-theme="dark"]{
-  /* Modo noche «sello»: tinta como fondo, papel de arroz como texto.
+  /* Modo noche «sakura»: ciruela profundo como fondo, rosa claro como texto.
      Mantiene las prohibiciones de contraste (nada de rojo sobre dorado). */
-  --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913;
-  --muted:#b7a389; --faint:#96826c;
-  --red:#ad0f12; --red-2:#ff9d8e;
-  --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e;
-  --line:rgba(244,231,211,.16); --line-2:rgba(244,231,211,.30); --rule:rgba(244,231,211,.55);
-  --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30);
-  --block:#0d0906; --on-block:#f4e7d3;
-  --on-block-soft:rgba(244,231,211,.82); --on-block-muted:rgba(244,231,211,.68); --on-block-line:rgba(244,231,211,.30);
-  --on-accent:#fdf3e3; --on-gold:#1d1712;
-  /* El rojo torii puro no llega a 4.5:1 sobre tinta: el acento rojo sube a coral */
-  --red-edge:#f05a4a; --green-text:#7bd08e;
-  --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17;
-  --dot:rgba(244,231,211,.07);
-  --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30);
+  --ink:#f6e8ee; --ink-2:#dfc8d3; --paper:#191015; --paper-2:#241a20;
+  --muted:#b8a0ab; --faint:#9b8590;
+  --red:#8a193a; --red-2:#f3a4bf;
+  --gold:#e7b254; --gold-2:#f1c46a; --green:#2b6a49; --green-2:#82cfa8;
+  --line:rgba(246,232,238,.16); --line-2:rgba(246,232,238,.30); --rule:rgba(246,232,238,.55);
+  --stroke:#e0d2d8; --stroke-2:rgba(246,232,238,.30);
+  --block:#110a0d; --on-block:#f6e8ee;
+  --on-block-soft:rgba(246,232,238,.82); --on-block-muted:rgba(246,232,238,.68); --on-block-line:rgba(246,232,238,.30);
+  --on-accent:#fdf1f4; --on-gold:#2b1a22;
+  /* El acento rojo sube a rosa para leerse sobre el fondo ciruela */
+  --red-edge:#f28daf; --green-text:#82cfa8;
+  --field:#22171c; --field-checked:#32222a; --photo-bg:#2f2027;
+  --dot:rgba(246,232,238,.07);
+  --focus:#f1c46a; --focus-ring:rgba(241,196,106,.30);
   --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45);
   --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78);
+  --gold-glow:rgba(231,178,84,.5);
   color-scheme:dark;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    /* Modo noche «sello»: tinta como fondo, papel de arroz como texto.
+    /* Modo noche «sakura»: ciruela profundo como fondo, rosa claro como texto.
        Mantiene las prohibiciones de contraste (nada de rojo sobre dorado). */
-    --ink:#f4e7d3; --ink-2:#d9c7b0; --paper:#16110d; --paper-2:#211913;
-    --muted:#b7a389; --faint:#96826c;
-    --red:#ad0f12; --red-2:#ff9d8e;
-    --gold:#f6b11c; --gold-2:#ffc84a; --green:#1f6b33; --green-2:#7bd08e;
-    --line:rgba(244,231,211,.16); --line-2:rgba(244,231,211,.30); --rule:rgba(244,231,211,.55);
-    --stroke:#e9dbc4; --stroke-2:rgba(244,231,211,.30);
-    --block:#0d0906; --on-block:#f4e7d3;
-    --on-block-soft:rgba(244,231,211,.82); --on-block-muted:rgba(244,231,211,.68); --on-block-line:rgba(244,231,211,.30);
-    --on-accent:#fdf3e3; --on-gold:#1d1712;
-    --red-edge:#f05a4a; --green-text:#7bd08e;
-    --field:#1a130e; --field-checked:#2a1f17; --photo-bg:#2a1f17;
-    --dot:rgba(244,231,211,.07);
-    --focus:#ffc84a; --focus-ring:rgba(255,200,74,.30);
+    --ink:#f6e8ee; --ink-2:#dfc8d3; --paper:#191015; --paper-2:#241a20;
+    --muted:#b8a0ab; --faint:#9b8590;
+    --red:#8a193a; --red-2:#f3a4bf;
+    --gold:#e7b254; --gold-2:#f1c46a; --green:#2b6a49; --green-2:#82cfa8;
+    --line:rgba(246,232,238,.16); --line-2:rgba(246,232,238,.30); --rule:rgba(246,232,238,.55);
+    --stroke:#e0d2d8; --stroke-2:rgba(246,232,238,.30);
+    --block:#110a0d; --on-block:#f6e8ee;
+    --on-block-soft:rgba(246,232,238,.82); --on-block-muted:rgba(246,232,238,.68); --on-block-line:rgba(246,232,238,.30);
+    --on-accent:#fdf1f4; --on-gold:#2b1a22;
+    --red-edge:#f28daf; --green-text:#82cfa8;
+    --field:#22171c; --field-checked:#32222a; --photo-bg:#2f2027;
+    --dot:rgba(246,232,238,.07);
+    --focus:#f1c46a; --focus-ring:rgba(241,196,106,.30);
     --shadow:rgba(0,0,0,.5); --shadow-soft:rgba(0,0,0,.45);
     --scrim:rgba(0,0,0,.74); --scrim-2:rgba(0,0,0,.78);
+    --gold-glow:rgba(231,178,84,.5);
     color-scheme:dark;
   }
 }
